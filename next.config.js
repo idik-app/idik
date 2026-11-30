@@ -46,10 +46,54 @@ const nextConfig = {
   typescript: { ignoreBuildErrors: true },
   eslint: { ignoreDuringBuilds: true },
 
-  // ❌ DIHAPUS: Next.js sudah secara otomatis menangani variabel yang diawali NEXT_PUBLIC_
-  // sehingga properti env tidak lagi diperlukan di sini.
+  // 🔒 Security: Nonaktifkan sourcemap di browser produksi agar kode sumber tidak bocor
+  productionBrowserSourceMaps: false,
+
+  // 🔒 Bersihkan console.log pada build produksi
+  compiler: {
+    removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error"] } : false,
+  },
 
   trailingSlash: false,
+
+  // 🔒 Security Headers & Cache-Control no-store
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          {
+            key: "X-Frame-Options",
+            value: "DENY",
+          },
+          {
+            key: "X-Content-Type-Options",
+            value: "nosniff",
+          },
+          {
+            key: "Referrer-Policy",
+            value: "strict-origin-when-cross-origin",
+          },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=()",
+          },
+          {
+            key: "Cache-Control",
+            value: "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
+          },
+          {
+            key: "Pragma",
+            value: "no-cache",
+          },
+          {
+            key: "Expires",
+            value: "0",
+          },
+        ],
+      },
+    ];
+  },
 };
 
 export default withBundleAnalyzer(nextConfig);

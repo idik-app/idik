@@ -1,0 +1,2 @@
+-- Placeholder for remote migration 20261130083500
+-- Synchronized with remote Supabase database

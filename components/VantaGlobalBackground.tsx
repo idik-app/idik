@@ -13,8 +13,23 @@ interface VantaInstance {
   resize?: () => void;
 }
 
+type VantaFactory = (options: Record<string, unknown>) => VantaInstance;
+
 const AUTO_SWITCH_INTERVAL_MS = 60_000;
 const FADE_SWAP_MS = 320;
+
+function unwrapVantaFactory(mod: unknown): VantaFactory | null {
+  if (typeof mod === "function") return mod as VantaFactory;
+  if (mod && typeof mod === "object") {
+    const d1 = (mod as { default?: unknown }).default;
+    if (typeof d1 === "function") return d1 as VantaFactory;
+    if (d1 && typeof d1 === "object") {
+      const d2 = (d1 as { default?: unknown }).default;
+      if (typeof d2 === "function") return d2 as VantaFactory;
+    }
+  }
+  return null;
+}
 
 function getEffectOptions(
   effect: ActiveEffect,
@@ -24,38 +39,38 @@ function getEffectOptions(
     return isLight
       ? {
           highlightColor: 0xf8fafc,
-          midtoneColor: 0xdbeafe,
-          lowlightColor: 0x94a3b8,
+          midtoneColor: 0xbae6fd,
+          lowlightColor: 0x7dd3fc,
           baseColor: 0xe2e8f0,
-          blurFactor: 0.62,
-          speed: 0.85,
+          blurFactor: 0.58,
+          speed: 1.0,
           zoom: 1.05,
         }
       : {
-          highlightColor: 0x164e63,
-          midtoneColor: 0x0f2942,
-          lowlightColor: 0x071320,
-          baseColor: 0x0b111a,
-          blurFactor: 0.64,
-          speed: 0.8,
+          highlightColor: 0x0e7490,
+          midtoneColor: 0x164e63,
+          lowlightColor: 0x0a1e30,
+          baseColor: 0x081320,
+          blurFactor: 0.6,
+          speed: 1.1,
           zoom: 1.0,
         };
   }
 
   return isLight
     ? {
-        color: 0x93b4cc,
-        shininess: 18,
-        waveHeight: 11,
-        waveSpeed: 0.42,
-        zoom: 0.88,
+        color: 0x7aa4c4,
+        shininess: 28,
+        waveHeight: 15,
+        waveSpeed: 0.52,
+        zoom: 0.85,
       }
     : {
-        color: 0x0c2438,
-        shininess: 22,
-        waveHeight: 12,
-        waveSpeed: 0.42,
-        zoom: 0.86,
+        color: 0x0e344d,
+        shininess: 32,
+        waveHeight: 16,
+        waveSpeed: 0.55,
+        zoom: 0.85,
       };
 }
 
@@ -129,6 +144,9 @@ export default function VantaGlobalBackground() {
         if (!el) return;
 
         const THREE = await import("three");
+        // Vanta UMD membaca window.THREE saat modul dievaluasi pertama kali.
+        (window as unknown as { THREE?: typeof THREE }).THREE = THREE;
+
         const vantaMod =
           activeEffect === "fog"
             ? await import("vanta/dist/vanta.fog.min")
@@ -136,11 +154,10 @@ export default function VantaGlobalBackground() {
 
         if (cancelled || !containerRef.current) return;
 
-        destroyCurrent();
+        const factory = unwrapVantaFactory(vantaMod);
+        if (!factory) return;
 
-        const factory = (vantaMod.default ?? vantaMod) as (
-          options: Record<string, unknown>,
-        ) => VantaInstance;
+        destroyCurrent();
 
         effectRef.current = factory({
           el: containerRef.current,
@@ -158,8 +175,10 @@ export default function VantaGlobalBackground() {
         window.requestAnimationFrame(() => {
           if (!cancelled) setCanvasVisible(true);
         });
-      } catch {
-        // Jika WebGL tidak tersedia di perangkat, fallback diam-diam ke background CSS biasa.
+      } catch (err) {
+        if (process.env.NODE_ENV !== "production") {
+          console.warn("[VantaGlobalBackground] gagal memuat efek Vanta:", err);
+        }
         if (!cancelled) setCanvasVisible(false);
       }
     };
@@ -181,7 +200,7 @@ export default function VantaGlobalBackground() {
       className={cn(
         "fixed inset-0 pointer-events-none overflow-hidden transition-opacity duration-700",
         UI_LAYERS.ambientBg,
-        canvasVisible ? (isLight ? "opacity-75" : "opacity-85") : "opacity-0",
+        canvasVisible ? "opacity-100" : "opacity-0",
       )}
     />
   );

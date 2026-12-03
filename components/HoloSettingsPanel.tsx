@@ -120,7 +120,7 @@ export default function HoloSettingsPanel() {
                         active={active}
                         variant="check"
                         tone="cyan"
-                        size={14}
+                        size={18}
                       />
                     </button>
                   );

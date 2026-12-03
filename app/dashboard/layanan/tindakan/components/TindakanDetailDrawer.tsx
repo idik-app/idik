@@ -554,7 +554,7 @@ function DrawerSidebarTabButton({
           active
           variant="pulse"
           tone="indigo"
-          size={collapsed ? 11 : 14}
+          size={collapsed ? 15 : 18}
           className={cn(
             collapsed ? "absolute right-0.5 top-0.5" : "mt-0.5",
           )}
@@ -1439,9 +1439,10 @@ function TindakanDetailDrawer({
                                 <RoughNotationHighlight
                                   show={activeSidebarTab === def.id}
                                   type="highlight"
-                                  color="rgba(165, 180, 252, 0.45)"
-                                  padding={[1, 5]}
-                                  animationDuration={400}
+                                  color="rgba(253, 224, 71, 0.72)"
+                                  padding={[2, 6]}
+                                  iterations={2}
+                                  animationDuration={440}
                                   zoomScale={drawerZoomPercent / 100}
                                 >
                                   <span>{def.label}</span>
@@ -1450,7 +1451,7 @@ function TindakanDetailDrawer({
                                   active={activeSidebarTab === def.id}
                                   variant="check"
                                   tone="indigo"
-                                  size={15}
+                                  size={20}
                                 />
                               </h3>
                               {isPasienOverview && def.id !== "pasien" ? (
@@ -2226,9 +2227,10 @@ function TindakanDetailDrawer({
                               <RoughNotationHighlight
                                 show={activeSidebarTab === "history"}
                                 type="highlight"
-                                color="rgba(165, 180, 252, 0.45)"
-                                padding={[1, 5]}
-                                animationDuration={400}
+                                color="rgba(253, 224, 71, 0.72)"
+                                padding={[2, 6]}
+                                iterations={2}
+                                animationDuration={440}
                                 zoomScale={drawerZoomPercent / 100}
                               >
                                 <span>Resume</span>
@@ -2237,7 +2239,7 @@ function TindakanDetailDrawer({
                                 active={activeSidebarTab === "history"}
                                 variant="check"
                                 tone="indigo"
-                                size={15}
+                                size={20}
                               />
                             </h3>
                             {isPasienOverview ? (

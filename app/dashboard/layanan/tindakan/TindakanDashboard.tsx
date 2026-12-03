@@ -40,7 +40,8 @@ const TINDAKAN_DETAIL_SWR_WARM = 6;
 /** Tindakan medis — wireframe: daftar ringkas + drawer bertab + jembatan Pemakaian */
 export default function TindakanDashboard() {
   const adapter = useTindakanBridgeAdapter();
-  const { isMobile } = useUI();
+  const { isMobile, vantaMode } = useUI();
+  const vantaActive = vantaMode !== "off";
 
   const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(true);
   const [isFilterCollapsed, setIsFilterCollapsed] = useState(true);
@@ -192,7 +193,9 @@ export default function TindakanDashboard() {
         "relative flex min-h-0 flex-col transition-colors duration-500",
         "h-full overflow-hidden max-md:h-auto max-md:overflow-visible md:h-full md:overflow-hidden",
         "font-semibold text-slate-900 dark:text-white",
-        "bg-gradient-to-br from-slate-50 via-white to-cyan-50/45 dark:from-slate-950 dark:via-black dark:to-cyan-950",
+        vantaActive
+          ? "bg-gradient-to-br from-slate-50/55 via-white/45 to-cyan-50/35 dark:from-slate-950/45 dark:via-black/35 dark:to-cyan-950/45"
+          : "bg-gradient-to-br from-slate-50 via-white to-cyan-50/45 dark:from-slate-950 dark:via-black dark:to-cyan-950",
       )}
     >
       <header

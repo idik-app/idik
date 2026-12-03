@@ -99,7 +99,7 @@ function buildCheckAnimation(rgb: [number, number, number]) {
                 nm: "Stroke",
                 c: { a: 0, k: [r, g, b, 1] },
                 o: { a: 0, k: 100 },
-                w: { a: 0, k: 4.5 },
+                w: { a: 0, k: 5.5 },
                 lc: 2,
                 lj: 2,
               },
@@ -176,8 +176,8 @@ function buildCheckAnimation(rgb: [number, number, number]) {
                 ty: "st",
                 nm: "RingStroke",
                 c: { a: 0, k: [r, g, b, 1] },
-                o: { a: 0, k: 45 },
-                w: { a: 0, k: 3 },
+                o: { a: 0, k: 75 },
+                w: { a: 0, k: 3.5 },
                 lc: 2,
                 lj: 2,
               },
@@ -265,8 +265,8 @@ function buildPulseAnimation(rgb: [number, number, number]) {
                 ty: "st",
                 nm: "OuterStroke",
                 c: { a: 0, k: [r, g, b, 1] },
-                o: { a: 0, k: 85 },
-                w: { a: 0, k: 3.5 },
+                o: { a: 0, k: 95 },
+                w: { a: 0, k: 4.5 },
                 lc: 2,
                 lj: 2,
               },
@@ -379,7 +379,7 @@ export default function SelectionLottieBadge({
     return variant === "pulse"
       ? buildPulseAnimation(rgb)
       : buildCheckAnimation(rgb);
-  }, [variant, tone]);
+  }, [variant, tone, active]);
 
   if (!active) return null;
 
@@ -405,7 +405,8 @@ export default function SelectionLottieBadge({
     >
       <LottieLight
         src={animationData}
-        loop={false}
+        loop={variant === "pulse"}
+        speed={variant === "pulse" ? 0.8 : 0.85}
         autoplay
         style={{ width: size, height: size }}
       />

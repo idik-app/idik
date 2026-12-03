@@ -58,44 +58,48 @@ export default function RoughNotationHighlight({
     let cancelled = false;
     let cleanup: (() => void) | null = null;
 
-    void (async () => {
-      const { annotate } = await import("rough-notation");
-      if (cancelled || !targetRef.current) return;
+    // Tunggu sebentar agar transisi/spring buka drawer selesai sebelum menghitung bounding rect SVG.
+    const startTimer = window.setTimeout(() => {
+      void (async () => {
+        const { annotate } = await import("rough-notation");
+        if (cancelled || !targetRef.current) return;
 
-      const annotation = annotate(targetRef.current, {
-        type,
-        color,
-        strokeWidth,
-        padding,
-        iterations,
-        animate: !prefersReducedMotion,
-        animationDuration: prefersReducedMotion ? 0 : animationDuration,
-      });
+        const annotation = annotate(targetRef.current, {
+          type,
+          color,
+          strokeWidth,
+          padding,
+          iterations,
+          animate: !prefersReducedMotion,
+          animationDuration: prefersReducedMotion ? 0 : animationDuration,
+        });
 
-      annotation.show();
+        annotation.show();
 
-      // Kompensasi CSS `zoom` pada container induk (seperti drawer zoom) agar ukuran SVG tidak dobel-skala.
-      if (zoomScale !== 1 && wrapperRef.current) {
-        const svg = wrapperRef.current.querySelector<SVGSVGElement>(
-          ":scope > svg.rough-annotation",
-        );
-        if (svg) {
-          svg.style.transformOrigin = "top left";
-          svg.style.transform = `scale(${1 / zoomScale})`;
+        // Kompensasi CSS `zoom` pada container induk (seperti drawer zoom) agar ukuran SVG tidak dobel-skala.
+        if (zoomScale !== 1 && wrapperRef.current) {
+          const svg = wrapperRef.current.querySelector<SVGSVGElement>(
+            ":scope > svg.rough-annotation",
+          );
+          if (svg) {
+            svg.style.transformOrigin = "top left";
+            svg.style.transform = `scale(${1 / zoomScale})`;
+          }
         }
-      }
 
-      cleanup = () => {
-        try {
-          annotation.remove();
-        } catch {
-          /* ignore */
-        }
-      };
-    })();
+        cleanup = () => {
+          try {
+            annotation.remove();
+          } catch {
+            /* ignore */
+          }
+        };
+      })();
+    }, 120);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(startTimer);
       cleanup?.();
     };
   }, [

@@ -142,8 +142,8 @@ export default function LayoutContainer() {
           UI_LAYERS.base,
           vantaActive
             ? lightMode
-              ? "bg-slate-100/50 text-slate-900"
-              : "bg-[#0b111a]/65 text-gray-100"
+              ? "bg-slate-100/35 text-slate-900"
+              : "bg-[#0b111a]/40 text-gray-100"
             : lightMode
               ? "bg-slate-100 text-slate-900"
               : "bg-[#0b111a] text-gray-100",

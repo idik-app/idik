@@ -75,7 +75,6 @@ import { buildCoronaryAngiographyReportRm20cHtml } from "../lib/tindakanPasienRe
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { UI_LAYERS, Z_INDEX_VALUES } from "@/lib/ui/layers";
-import { useUI } from "@/contexts/UIContext";
 import RoughNotationHighlight from "@/components/ui/RoughNotationHighlight";
 import SelectionLottieBadge from "@/components/ui/SelectionLottieBadge";
 import {
@@ -662,8 +661,6 @@ function TindakanDetailDrawer({
   });
   const isPasienOverview = tab === "pasien";
   const activeSidebarTab = isPasienOverview ? scrollActiveTab : tab;
-  const { vantaMode } = useUI();
-  const vantaActive = vantaMode !== "off";
 
   // Sync tab with initialTab when drawer opens or initialTab changes
   useEffect(() => {
@@ -1160,9 +1157,7 @@ function TindakanDetailDrawer({
               className={cn(
                 "pointer-events-auto flex h-[min(85vh,660px)] max-h-[min(85vh,660px)] min-w-0 w-full max-w-[min(48rem,92vw)] cursor-default flex-col overflow-hidden rounded-xl border antialiased [text-rendering:optimizeLegibility]",
                 "lg:max-w-[min(56rem,92vw)] 2xl:h-[85vh] 2xl:max-h-[85vh] 2xl:max-w-5xl 2xl:rounded-2xl",
-                vantaActive
-                  ? "border-slate-200/80 bg-slate-50/78 shadow-[0_24px_56px_rgba(15,23,42,0.18),0_0_1px_rgba(15,23,42,0.1)]"
-                  : "border-slate-200/90 bg-slate-50/90 shadow-[0_24px_56px_rgba(15,23,42,0.15),0_0_1px_rgba(15,23,42,0.1)]",
+                "border-slate-200 bg-slate-50 shadow-[0_24px_56px_rgba(15,23,42,0.18),0_0_1px_rgba(15,23,42,0.1)]",
                 "font-[family-name:Inter,ui-sans-serif,system-ui,sans-serif]",
               )}
               style={{ zoom: drawerZoomPercent / 100 }}
@@ -1303,9 +1298,7 @@ function TindakanDetailDrawer({
                 id="tindakan-drawer-tabnav"
                 className={cn(
                   "relative z-10 flex shrink-0 flex-col gap-1 overflow-y-auto border-r py-3 pl-2 pr-1.5 transition-all duration-300 sm:w-[15rem] sm:pl-3 sm:pr-2",
-                  vantaActive
-                    ? "border-slate-300/80 bg-gradient-to-b from-[#E6ECF5]/84 to-[#D3DFF0]/84 scrollbar-thin scrollbar-thumb-slate-400"
-                    : "border-slate-300 bg-gradient-to-b from-[#E6ECF5] to-[#D3DFF0] scrollbar-thin scrollbar-thumb-slate-400",
+                  "border-slate-300 bg-gradient-to-b from-[#E6ECF5] to-[#D3DFF0] scrollbar-thin scrollbar-thumb-slate-400",
                   "max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:z-20 max-sm:w-52 max-sm:shadow-[4px_0_32px_rgba(45,55,72,0.15)]",
                   "max-sm:transition-transform max-sm:duration-200 max-sm:ease-out",
                   !mobileTabMenuOpen &&
@@ -1393,9 +1386,7 @@ function TindakanDetailDrawer({
                   ref={contentPanelRef}
                   className={cn(
                     "clinical-detail-drawer-panel min-h-0 min-w-0 flex-1 overflow-y-auto px-3 py-3 sm:px-3 sm:py-3 2xl:px-5 2xl:py-5",
-                    vantaActive
-                      ? "bg-gradient-to-br from-slate-100/76 via-[#E6E9EF]/74 to-slate-200/78 text-slate-700 scrollbar-thin scrollbar-thumb-slate-300/60"
-                      : "bg-gradient-to-br from-slate-100 via-[#E6E9EF] to-slate-200 text-slate-700 scrollbar-thin scrollbar-thumb-slate-300/60",
+                    "bg-gradient-to-br from-slate-100 via-[#E6E9EF] to-slate-200 text-slate-700 scrollbar-thin scrollbar-thumb-slate-300/60",
                     "font-[family-name:Inter,ui-sans-serif,system-ui,sans-serif]",
                     "[&_input:not([type='checkbox']):not([type='radio'])]:rounded-lg",
                     "[&_input:not([type='checkbox']):not([type='radio'])]:!border-white/12",

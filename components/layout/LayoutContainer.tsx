@@ -143,7 +143,7 @@ export default function LayoutContainer() {
           vantaActive
             ? lightMode
               ? "bg-slate-100/50 text-slate-900"
-              : "bg-[#0b111a]/62 text-gray-100"
+              : "bg-[#0b111a]/65 text-gray-100"
             : lightMode
               ? "bg-slate-100 text-slate-900"
               : "bg-[#0b111a] text-gray-100",
@@ -155,8 +155,8 @@ export default function LayoutContainer() {
             `fixed left-0 top-0 min-h-app h-app ${UI_LAYERS.sidebar} overflow-hidden transition-colors duration-500`,
             vantaActive
               ? lightMode
-                ? "bg-slate-100/82 border-r border-cyan-600/25"
-                : "bg-[#0d141f]/82 border-r border-cyan-900/40"
+                ? "bg-slate-100/85 border-r border-cyan-600/25"
+                : "bg-[#0d141f]/85 border-r border-cyan-900/40"
               : lightMode
                 ? "bg-slate-100 border-r border-cyan-600/25"
                 : "bg-[#0d141f] border-r border-cyan-900/40",

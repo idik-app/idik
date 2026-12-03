@@ -27,7 +27,8 @@ import DashboardRouteWarmup from "../DashboardRouteWarmup";
    🔹 Stealth mode (hilang 10 dtk idle)
 ───────────────────────────────────────────────*/
 export default function LayoutContainer() {
-  const { isSidebarOpen, motionX, sidebarWidth, collapsed, isMobile } = useUI();
+  const { isSidebarOpen, motionX, sidebarWidth, collapsed, isMobile, vantaMode } = useUI();
+  const vantaActive = vantaMode !== "off";
   const { role, lastRefresh, setSession } = useSession();
   const { theme } = useTheme();
   const lightMode = theme === "light";
@@ -138,18 +139,27 @@ export default function LayoutContainer() {
       <motion.div
         className={cn(
           "relative flex min-h-app h-app overflow-x-hidden overflow-y-hidden transition-colors duration-500",
-          lightMode
-            ? "bg-slate-100 text-slate-900"
-            : "bg-[#0b111a] text-gray-100",
+          UI_LAYERS.base,
+          vantaActive
+            ? lightMode
+              ? "bg-slate-100/50 text-slate-900"
+              : "bg-[#0b111a]/62 text-gray-100"
+            : lightMode
+              ? "bg-slate-100 text-slate-900"
+              : "bg-[#0b111a] text-gray-100",
         )}
       >
         {/* 🧩 Sidebar */}
         <motion.aside
           className={cn(
             `fixed left-0 top-0 min-h-app h-app ${UI_LAYERS.sidebar} overflow-hidden transition-colors duration-500`,
-            lightMode
-              ? "bg-slate-100 border-r border-cyan-600/25"
-              : "bg-[#0d141f] border-r border-cyan-900/40",
+            vantaActive
+              ? lightMode
+                ? "bg-slate-100/82 border-r border-cyan-600/25"
+                : "bg-[#0d141f]/82 border-r border-cyan-900/40"
+              : lightMode
+                ? "bg-slate-100 border-r border-cyan-600/25"
+                : "bg-[#0d141f] border-r border-cyan-900/40",
           )}
           style={{ width: motionX }}
         >

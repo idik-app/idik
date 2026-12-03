@@ -34,7 +34,7 @@ export default async function Home() {
   }
 
   return (
-    <main className="relative min-h-[100dvh] min-h-screen flex items-center justify-center overflow-x-hidden overflow-y-auto overscroll-y-contain bg-black text-white py-5 px-0 sm:py-0">
+    <main className="relative z-[1] min-h-[100dvh] min-h-screen flex items-center justify-center overflow-x-hidden overflow-y-auto overscroll-y-contain bg-black/55 text-white py-5 px-0 sm:py-0">
       <CinematicIntro />
     </main>
   );

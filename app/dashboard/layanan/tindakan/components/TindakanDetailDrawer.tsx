@@ -75,6 +75,9 @@ import { buildCoronaryAngiographyReportRm20cHtml } from "../lib/tindakanPasienRe
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { UI_LAYERS, Z_INDEX_VALUES } from "@/lib/ui/layers";
+import { useUI } from "@/contexts/UIContext";
+import RoughNotationHighlight from "@/components/ui/RoughNotationHighlight";
+import SelectionLottieBadge from "@/components/ui/SelectionLottieBadge";
 import {
   MASTER_PASIEN_COMPACT_SWR_KEY,
   useMasterDoctors,
@@ -489,6 +492,7 @@ interface DrawerSidebarTabButtonProps {
   isActive: boolean;
   hasData?: boolean;
   collapsed?: boolean;
+  zoomScale?: number;
   onClick: () => void;
 }
 
@@ -497,6 +501,7 @@ function DrawerSidebarTabButton({
   isActive,
   hasData,
   collapsed,
+  zoomScale = 1,
   onClick,
 }: DrawerSidebarTabButtonProps) {
   const Icon = TAB_ICONS[t.id as WireframeTabId];
@@ -531,11 +536,31 @@ function DrawerSidebarTabButton({
       ) : null}
       {!collapsed && (
         <span className="min-w-0 flex-1 select-text leading-snug">
-          <span className="select-text sm:hidden">{t.short}</span>
-          <span className="hidden select-text sm:inline">{t.label}</span>
+          <RoughNotationHighlight
+            show={isActive}
+            type="underline"
+            color="#4338ca"
+            strokeWidth={1.75}
+            padding={[0, 1]}
+            animationDuration={360}
+            zoomScale={zoomScale}
+          >
+            <span className="select-text sm:hidden">{t.short}</span>
+            <span className="hidden select-text sm:inline">{t.label}</span>
+          </RoughNotationHighlight>
         </span>
       )}
-      {hasData && !isActive ? (
+      {isActive ? (
+        <SelectionLottieBadge
+          active
+          variant="pulse"
+          tone="indigo"
+          size={collapsed ? 11 : 14}
+          className={cn(
+            collapsed ? "absolute right-0.5 top-0.5" : "mt-0.5",
+          )}
+        />
+      ) : hasData ? (
         <span
           className={cn(
             "absolute right-1.5 top-2 flex h-1.5 w-1.5",
@@ -625,6 +650,8 @@ function TindakanDetailDrawer({
   patchTindakanFields,
 }: Props) {
   const [tab, setTab] = useState<WireframeTabId>("pasien");
+  const [scrollActiveTab, setScrollActiveTab] =
+    useState<WireframeTabId>("pasien");
   const dragControls = useDragControls();
   const lastIdRef = useRef<string | null>(null);
   const contentPanelRef = useRef<HTMLDivElement | null>(null);
@@ -634,6 +661,9 @@ function TindakanDetailDrawer({
     link: "",
   });
   const isPasienOverview = tab === "pasien";
+  const activeSidebarTab = isPasienOverview ? scrollActiveTab : tab;
+  const { vantaMode } = useUI();
+  const vantaActive = vantaMode !== "off";
 
   // Sync tab with initialTab when drawer opens or initialTab changes
   useEffect(() => {
@@ -1015,6 +1045,63 @@ function TindakanDetailDrawer({
     return () => document.removeEventListener("fullscreenchange", handle);
   }, []);
 
+  useEffect(() => {
+    if (!open || !isPasienOverview) {
+      setScrollActiveTab("pasien");
+      return;
+    }
+
+    const panel = contentPanelRef.current;
+    if (!panel) return;
+
+    let rafId = 0;
+
+    const updateActiveFromScroll = () => {
+      rafId = 0;
+      const elPanel = contentPanelRef.current;
+      if (!elPanel) return;
+
+      if (elPanel.scrollTop <= 4) {
+        setScrollActiveTab((prev) => (prev === "pasien" ? prev : "pasien"));
+        return;
+      }
+
+      const atBottom =
+        elPanel.scrollTop + elPanel.clientHeight >= elPanel.scrollHeight - 8;
+      if (atBottom && sectionRefs.current.history) {
+        setScrollActiveTab((prev) => (prev === "history" ? prev : "history"));
+        return;
+      }
+
+      const panelTop = elPanel.getBoundingClientRect().top;
+      const threshold = panelTop + 72 * (drawerZoomPercent / 100);
+      let current: WireframeTabId = "pasien";
+
+      for (const item of WIREFRAME_DRAWER_TABS) {
+        const sectionEl = sectionRefs.current[item.id];
+        if (!sectionEl) continue;
+        if (sectionEl.getBoundingClientRect().top <= threshold) {
+          current = item.id;
+        }
+      }
+
+      setScrollActiveTab((prev) => (prev === current ? prev : current));
+    };
+
+    const handleScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(updateActiveFromScroll);
+    };
+
+    updateActiveFromScroll();
+    panel.addEventListener("scroll", handleScroll, { passive: true });
+
+    return () => {
+      panel.removeEventListener("scroll", handleScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [open, isPasienOverview, displayRecord?.id, drawerZoomPercent, mountPoint]);
+
   if (!mountPoint) return null;
 
   const layer = (
@@ -1073,7 +1160,9 @@ function TindakanDetailDrawer({
               className={cn(
                 "pointer-events-auto flex h-[min(85vh,660px)] max-h-[min(85vh,660px)] min-w-0 w-full max-w-[min(48rem,92vw)] cursor-default flex-col overflow-hidden rounded-xl border antialiased [text-rendering:optimizeLegibility]",
                 "lg:max-w-[min(56rem,92vw)] 2xl:h-[85vh] 2xl:max-h-[85vh] 2xl:max-w-5xl 2xl:rounded-2xl",
-                "border-slate-200/90 bg-slate-50/90 shadow-[0_24px_56px_rgba(15,23,42,0.15),0_0_1px_rgba(15,23,42,0.1)]",
+                vantaActive
+                  ? "border-slate-200/80 bg-slate-50/78 shadow-[0_24px_56px_rgba(15,23,42,0.18),0_0_1px_rgba(15,23,42,0.1)]"
+                  : "border-slate-200/90 bg-slate-50/90 shadow-[0_24px_56px_rgba(15,23,42,0.15),0_0_1px_rgba(15,23,42,0.1)]",
                 "font-[family-name:Inter,ui-sans-serif,system-ui,sans-serif]",
               )}
               style={{ zoom: drawerZoomPercent / 100 }}
@@ -1214,7 +1303,9 @@ function TindakanDetailDrawer({
                 id="tindakan-drawer-tabnav"
                 className={cn(
                   "relative z-10 flex shrink-0 flex-col gap-1 overflow-y-auto border-r py-3 pl-2 pr-1.5 transition-all duration-300 sm:w-[15rem] sm:pl-3 sm:pr-2",
-                  "border-slate-300 bg-gradient-to-b from-[#E6ECF5] to-[#D3DFF0] scrollbar-thin scrollbar-thumb-slate-400",
+                  vantaActive
+                    ? "border-slate-300/80 bg-gradient-to-b from-[#E6ECF5]/84 to-[#D3DFF0]/84 scrollbar-thin scrollbar-thumb-slate-400"
+                    : "border-slate-300 bg-gradient-to-b from-[#E6ECF5] to-[#D3DFF0] scrollbar-thin scrollbar-thumb-slate-400",
                   "max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:z-20 max-sm:w-52 max-sm:shadow-[4px_0_32px_rgba(45,55,72,0.15)]",
                   "max-sm:transition-transform max-sm:duration-200 max-sm:ease-out",
                   !mobileTabMenuOpen &&
@@ -1246,12 +1337,16 @@ function TindakanDetailDrawer({
                       <DrawerSidebarTabButton
                         key={t.id}
                         t={t}
-                        isActive={tab === t.id}
+                        isActive={activeSidebarTab === t.id}
                         hasData={hasData}
                         collapsed={sidebarCollapsed}
+                        zoomScale={drawerZoomPercent / 100}
                         onClick={() => {
                           const isSameTab = tab === t.id;
                           setTab(t.id);
+                          if (t.id === "pasien") {
+                            setScrollActiveTab("pasien");
+                          }
                           setMobileTabMenuOpen(false);
                           contentPanelRef.current?.scrollTo({
                             top: 0,
@@ -1298,7 +1393,9 @@ function TindakanDetailDrawer({
                   ref={contentPanelRef}
                   className={cn(
                     "clinical-detail-drawer-panel min-h-0 min-w-0 flex-1 overflow-y-auto px-3 py-3 sm:px-3 sm:py-3 2xl:px-5 2xl:py-5",
-                    "bg-gradient-to-br from-slate-100 via-[#E6E9EF] to-slate-200 text-slate-700 scrollbar-thin scrollbar-thumb-slate-300/60",
+                    vantaActive
+                      ? "bg-gradient-to-br from-slate-100/76 via-[#E6E9EF]/74 to-slate-200/78 text-slate-700 scrollbar-thin scrollbar-thumb-slate-300/60"
+                      : "bg-gradient-to-br from-slate-100 via-[#E6E9EF] to-slate-200 text-slate-700 scrollbar-thin scrollbar-thumb-slate-300/60",
                     "font-[family-name:Inter,ui-sans-serif,system-ui,sans-serif]",
                     "[&_input:not([type='checkbox']):not([type='radio'])]:rounded-lg",
                     "[&_input:not([type='checkbox']):not([type='radio'])]:!border-white/12",
@@ -1339,11 +1436,31 @@ function TindakanDetailDrawer({
                                 {isPasienOverview && SectionIcon ? (
                                   <SectionIcon
                                     size={13}
-                                    className="shrink-0 text-slate-600"
+                                    className={cn(
+                                      "shrink-0 transition-colors",
+                                      activeSidebarTab === def.id
+                                        ? "text-indigo-700"
+                                        : "text-slate-600",
+                                    )}
                                     aria-hidden
                                   />
                                 ) : null}
-                                <span>{def.label}</span>
+                                <RoughNotationHighlight
+                                  show={activeSidebarTab === def.id}
+                                  type="highlight"
+                                  color="rgba(165, 180, 252, 0.45)"
+                                  padding={[1, 5]}
+                                  animationDuration={400}
+                                  zoomScale={drawerZoomPercent / 100}
+                                >
+                                  <span>{def.label}</span>
+                                </RoughNotationHighlight>
+                                <SelectionLottieBadge
+                                  active={activeSidebarTab === def.id}
+                                  variant="check"
+                                  tone="indigo"
+                                  size={15}
+                                />
                               </h3>
                               {isPasienOverview && def.id !== "pasien" ? (
                                 <button
@@ -2106,11 +2223,31 @@ function TindakanDetailDrawer({
                               {isPasienOverview ? (
                                 <History
                                   size={13}
-                                  className="shrink-0 text-slate-600"
+                                  className={cn(
+                                    "shrink-0 transition-colors",
+                                    activeSidebarTab === "history"
+                                      ? "text-indigo-700"
+                                      : "text-slate-600",
+                                  )}
                                   aria-hidden
                                 />
                               ) : null}
-                              <span>Resume</span>
+                              <RoughNotationHighlight
+                                show={activeSidebarTab === "history"}
+                                type="highlight"
+                                color="rgba(165, 180, 252, 0.45)"
+                                padding={[1, 5]}
+                                animationDuration={400}
+                                zoomScale={drawerZoomPercent / 100}
+                              >
+                                <span>Resume</span>
+                              </RoughNotationHighlight>
+                              <SelectionLottieBadge
+                                active={activeSidebarTab === "history"}
+                                variant="check"
+                                tone="indigo"
+                                size={15}
+                              />
                             </h3>
                             {isPasienOverview ? (
                               <button

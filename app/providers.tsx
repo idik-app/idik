@@ -49,6 +49,11 @@ const JarvisFloatingAgent = dynamic(
   { ssr: false },
 );
 
+const VantaGlobalBackground = dynamic(
+  () => import("@/components/VantaGlobalBackground"),
+  { ssr: false },
+);
+
 export default function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Defer heavy app boot (Supabase, registry) from initial bundle.
@@ -79,6 +84,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
               <ConnectionNotify />
               <ThemeProvider>
                 <UIProvider>
+                  <VantaGlobalBackground />
                   <SessionProvider>
                     <TabProvider>
                       <AIProvider>

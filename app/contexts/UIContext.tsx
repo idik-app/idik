@@ -11,6 +11,23 @@ import { animate, useMotionValue, MotionValue } from "framer-motion";
 
 type TransitionMode = "fast" | "smooth" | "cinematic";
 type ThemeMode = "gold-cyan" | "neo-white" | "dark-clinical";
+export type VantaBackgroundMode = "auto" | "fog" | "waves" | "off";
+
+const VANTA_MODE_ORDER: readonly VantaBackgroundMode[] = [
+  "auto",
+  "fog",
+  "waves",
+  "off",
+];
+
+function isVantaBackgroundMode(value: string | null): value is VantaBackgroundMode {
+  return (
+    value === "auto" ||
+    value === "fog" ||
+    value === "waves" ||
+    value === "off"
+  );
+}
 
 /** Zoom tampilan area konten dashboard (50–200%, langkah 5%). */
 export const UI_ZOOM_MIN = 50;
@@ -44,6 +61,11 @@ interface UIContextType {
   /** Persentase zoom area konten (header + isi tab), bukan sidebar. */
   uiZoomPercent: number;
   setUiZoomPercent: React.Dispatch<React.SetStateAction<number>>;
+
+  /** Mode latar belakang WebGL Vanta global: auto (bergantian Fog & Waves), fog, waves, atau off. */
+  vantaMode: VantaBackgroundMode;
+  setVantaMode: (mode: VantaBackgroundMode) => void;
+  cycleVantaMode: () => void;
 }
 
 const UIContext = createContext<UIContextType | undefined>(undefined);
@@ -67,6 +89,7 @@ export const UIProvider = ({ children }: { children: React.ReactNode }) => {
   const [showLogoutAnim, setShowLogoutAnim] = useState(false);
 
   const [uiZoomPercent, setUiZoomPercentRaw] = useState(100);
+  const [vantaMode, setVantaMode] = useState<VantaBackgroundMode>("auto");
   const setUiZoomPercent = useCallback(
     (action: React.SetStateAction<number>) => {
       setUiZoomPercentRaw((prev) => {
@@ -101,18 +124,23 @@ export const UIProvider = ({ children }: { children: React.ReactNode }) => {
     const savedTheme = localStorage.getItem("idik_theme");
     const savedTrans = localStorage.getItem("idik_transition");
     const savedZoom = localStorage.getItem("idik_ui_zoom");
+    const savedVanta = localStorage.getItem("idik_vanta_mode");
     if (savedTheme) setThemeMode(savedTheme as ThemeMode);
     if (savedTrans) setTransitionMode(savedTrans as TransitionMode);
     if (savedZoom) {
       const z = parseInt(savedZoom, 10);
       if (!Number.isNaN(z)) setUiZoomPercentRaw(clampUiZoomPercent(z));
     }
+    if (isVantaBackgroundMode(savedVanta)) {
+      setVantaMode(savedVanta);
+    }
   }, []);
   useEffect(() => {
     localStorage.setItem("idik_theme", themeMode);
     localStorage.setItem("idik_transition", transitionMode);
     localStorage.setItem("idik_ui_zoom", String(uiZoomPercent));
-  }, [themeMode, transitionMode, uiZoomPercent]);
+    localStorage.setItem("idik_vanta_mode", vantaMode);
+  }, [themeMode, transitionMode, uiZoomPercent, vantaMode]);
 
   // Sinkronisasi motionX — desktop: collapsed 80px / expanded 288px; HP: terbuka = drawer lebar (bukan 80px)
   useEffect(() => {
@@ -147,6 +175,12 @@ export const UIProvider = ({ children }: { children: React.ReactNode }) => {
     navigator.vibrate?.([10, 25]);
   }, []);
   const toggleSettings = useCallback(() => setSettingsOpen((p) => !p), []);
+  const cycleVantaMode = useCallback(() => {
+    setVantaMode((prev) => {
+      const idx = VANTA_MODE_ORDER.indexOf(prev);
+      return VANTA_MODE_ORDER[(idx + 1) % VANTA_MODE_ORDER.length];
+    });
+  }, []);
 
   const value = useMemo(
     () => ({
@@ -167,6 +201,9 @@ export const UIProvider = ({ children }: { children: React.ReactNode }) => {
       setShowLogoutAnim,
       uiZoomPercent,
       setUiZoomPercent,
+      vantaMode,
+      setVantaMode,
+      cycleVantaMode,
     }),
     [
       isSidebarOpen,
@@ -178,6 +215,8 @@ export const UIProvider = ({ children }: { children: React.ReactNode }) => {
       themeMode,
       showLogoutAnim,
       uiZoomPercent,
+      vantaMode,
+      cycleVantaMode,
     ]
   );
 

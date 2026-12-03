@@ -26,9 +26,10 @@ const BottomNav = dynamic(() => import("@/components/BottomNav"), {
 
 export default function LayoutMain() {
   const { activeTab } = useTabs();
-  const { uiZoomPercent } = useUI();
+  const { uiZoomPercent, vantaMode } = useUI();
   const { theme } = useTheme();
   const lightMode = theme === "light";
+  const vantaActive = vantaMode !== "off";
   /** Tab tindakan: tanpa kartu ganda (blur/border/shadow) supaya tabel memakai penuh area. */
   const flushContent = activeTab === "tindakan";
 
@@ -65,8 +66,12 @@ export default function LayoutMain() {
               : cn(
                   "rounded-2xl border p-1 md:p-2",
                   lightMode
-                    ? "border-cyan-600/20 bg-gradient-to-br from-white via-slate-50 to-cyan-50/60 shadow-[0_4px_18px_rgba(14,116,144,0.08)]"
-                    : "border-cyan-500/15 bg-gradient-to-br from-[#07111b]/90 via-[#060c14]/94 to-[#040913]/96 shadow-[0_0_14px_rgba(0,255,255,0.08)]",
+                    ? vantaActive
+                      ? "border-cyan-600/20 bg-gradient-to-br from-white/82 via-slate-50/78 to-cyan-50/55 shadow-[0_4px_18px_rgba(14,116,144,0.08)]"
+                      : "border-cyan-600/20 bg-gradient-to-br from-white via-slate-50 to-cyan-50/60 shadow-[0_4px_18px_rgba(14,116,144,0.08)]"
+                    : vantaActive
+                      ? "border-cyan-500/15 bg-gradient-to-br from-[#07111b]/76 via-[#060c14]/80 to-[#040913]/84 shadow-[0_0_14px_rgba(0,255,255,0.08)]"
+                      : "border-cyan-500/15 bg-gradient-to-br from-[#07111b]/90 via-[#060c14]/94 to-[#040913]/96 shadow-[0_0_14px_rgba(0,255,255,0.08)]",
                 ),
           )}
         >

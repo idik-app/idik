@@ -3,6 +3,8 @@
  * Gunakan token ini agar tidak hardcode angka di banyak komponen.
  */
 export const UI_LAYERS = {
+  /** Latar ambient global (Vanta WebGL) tepat di atas body dan di bawah seluruh UI */
+  ambientBg: "z-0",
   /** Elemen dasar di bawah konten utama */
   base: "z-[1]",
   /** Sidebar dan navigasi utama */

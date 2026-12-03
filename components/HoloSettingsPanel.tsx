@@ -1,11 +1,20 @@
 "use client";
 import { useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useUI, UI_ZOOM_MAX, UI_ZOOM_MIN, UI_ZOOM_STEP, clampUiZoomPercent } from "@/contexts/UIContext";
+import {
+  useUI,
+  UI_ZOOM_MAX,
+  UI_ZOOM_MIN,
+  UI_ZOOM_STEP,
+  clampUiZoomPercent,
+  type VantaBackgroundMode,
+} from "@/contexts/UIContext";
 import { useTheme } from "@/contexts/ThemeContext";
-import { X } from "lucide-react";
+import { CloudFog, EyeOff, Sparkles, Waves, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { UI_LAYERS } from "@/lib/ui/layers";
+import RoughNotationHighlight from "@/components/ui/RoughNotationHighlight";
+import SelectionLottieBadge from "@/components/ui/SelectionLottieBadge";
 
 type TransitionMode = "fast" | "smooth" | "cinematic";
 
@@ -19,6 +28,8 @@ export default function HoloSettingsPanel() {
     setThemeMode,
     uiZoomPercent,
     setUiZoomPercent,
+    vantaMode,
+    setVantaMode,
   } = useUI();
 
   const { toggleTheme } = useTheme();
@@ -63,7 +74,60 @@ export default function HoloSettingsPanel() {
           </div>
 
           {/* BODY */}
-          <div className="space-y-6 text-sm">
+          <div className="space-y-6 text-sm flex-1 overflow-y-auto pr-1">
+            {/* Latar Animasi Vanta */}
+            <div>
+              <h3 className="font-semibold text-white mb-1.5 uppercase tracking-wider text-xs">
+                Latar Animasi (Vanta)
+              </h3>
+              <p className="text-[11px] text-white/85 mb-2 leading-snug">
+                Mode Gantian menukar Fog dan Waves otomatis tiap 60 detik.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { id: "auto", label: "Gantian", Icon: Sparkles },
+                    { id: "fog", label: "Fog", Icon: CloudFog },
+                    { id: "waves", label: "Waves", Icon: Waves },
+                    { id: "off", label: "Mati", Icon: EyeOff },
+                  ] as const
+                ).map(({ id, label, Icon }) => {
+                  const active = vantaMode === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setVantaMode(id as VantaBackgroundMode)}
+                      className={cn(
+                        "flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition",
+                        active
+                          ? "border-cyan-400 bg-cyan-500/20 text-white"
+                          : "border-cyan-500/30 bg-cyan-950/40 text-white/85 hover:border-cyan-400/60 hover:text-white",
+                      )}
+                    >
+                      <Icon size={14} aria-hidden />
+                      <RoughNotationHighlight
+                        show={active}
+                        type="underline"
+                        color="#22d3ee"
+                        strokeWidth={1.75}
+                        padding={[0, 1]}
+                        animationDuration={340}
+                      >
+                        <span>{label}</span>
+                      </RoughNotationHighlight>
+                      <SelectionLottieBadge
+                        active={active}
+                        variant="check"
+                        tone="cyan"
+                        size={14}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Transition Mode */}
             <div>
               <h3 className="font-semibold text-cyan-400 mb-2 uppercase tracking-wider">

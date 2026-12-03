@@ -4,7 +4,18 @@ import { useEffect, useState, useMemo, useRef } from "react";
 import { motion, useAnimationControls } from "framer-motion";
 import { useUI } from "@/contexts/UIContext";
 import { useSession } from "@/contexts/SessionContext";
-import { LogOut, Loader2, Sun, Moon, Settings, RefreshCw } from "lucide-react";
+import {
+  LogOut,
+  Loader2,
+  Sun,
+  Moon,
+  Settings,
+  RefreshCw,
+  CloudFog,
+  Waves,
+  Sparkles,
+  EyeOff,
+} from "lucide-react";
 import HoloSettingsPanel from "@/components/HoloSettingsPanel";
 import UiZoomControl from "@/components/UiZoomControl";
 import { UI_LAYERS } from "@/lib/ui/layers";
@@ -51,6 +62,8 @@ export default function Topbar({
     themeMode,
     setShowLogoutAnim,
     toggleSettings,
+    vantaMode,
+    cycleVantaMode,
   } = useUI();
   const { theme, toggleTheme } = useTheme();
   const { username, resetSession } = useSession();
@@ -469,6 +482,41 @@ export default function Topbar({
               }`}
             >
               {lightMode ? <Moon size={16} /> : <Sun size={16} />}
+            </motion.button>
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={cycleVantaMode}
+              title={
+                vantaMode === "auto"
+                  ? "Latar Vanta: Gantian (Fog & Waves) — klik untuk ganti"
+                  : vantaMode === "fog"
+                    ? "Latar Vanta: Fog — klik untuk ganti"
+                    : vantaMode === "waves"
+                      ? "Latar Vanta: Waves — klik untuk ganti"
+                      : "Latar Vanta: Mati — klik untuk aktifkan"
+              }
+              aria-label={`Ubah latar animasi Vanta (saat ini: ${vantaMode})`}
+              className={`p-1.5 rounded-lg border transition flex-shrink-0 ${
+                vantaMode === "off"
+                  ? lightMode
+                    ? "border-slate-300 bg-white/60 text-slate-500 hover:bg-slate-100"
+                    : "border-slate-600/50 bg-slate-800/40 text-white/70 hover:text-white"
+                  : lightMode
+                    ? "border-cyan-600/35 bg-white/60 text-cyan-800 hover:bg-cyan-50"
+                    : "border-cyan-500/35 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/25"
+              }`}
+            >
+              {vantaMode === "auto" ? (
+                <Sparkles size={16} />
+              ) : vantaMode === "fog" ? (
+                <CloudFog size={16} />
+              ) : vantaMode === "waves" ? (
+                <Waves size={16} />
+              ) : (
+                <EyeOff size={16} />
+              )}
             </motion.button>
             <UiZoomControl />
             <motion.button

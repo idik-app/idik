@@ -627,6 +627,13 @@ function TindakanDetailDrawer({
   const [tab, setTab] = useState<WireframeTabId>("pasien");
   const dragControls = useDragControls();
   const lastIdRef = useRef<string | null>(null);
+  const contentPanelRef = useRef<HTMLDivElement | null>(null);
+  const sectionRefs = useRef<Partial<Record<WireframeTabId, HTMLElement | null>>>({});
+  const prevPciLinkRef = useRef<{ id: string | null; link: string }>({
+    id: null,
+    link: "",
+  });
+  const isPasienOverview = tab === "pasien";
 
   // Sync tab with initialTab when drawer opens or initialTab changes
   useEffect(() => {
@@ -856,18 +863,20 @@ function TindakanDetailDrawer({
     return String(pasienMaster?.id ?? "").trim();
   }, [displayRecord, pasienMaster?.id]);
 
+  const shouldRenderHistory = tab === "history" || isPasienOverview;
+
   const riwayatPasienRows = useMemo(() => {
-    if (!displayRecord || tab !== "history") return [];
+    if (!displayRecord || !shouldRenderHistory) return [];
     const peers = allTindakanRows.filter((r) =>
       isSamePatientTindakan(displayRecord, r),
     );
     return sortTindakanByTanggalDesc(peers);
-  }, [allTindakanRows, displayRecord, tab]);
+  }, [allTindakanRows, displayRecord, shouldRenderHistory]);
 
   const resumeWhatsAppText = useMemo(() => {
-    if (!displayRecord || tab !== "history") return "";
+    if (!displayRecord || !shouldRenderHistory) return "";
     return buildResumeWhatsAppText(displayRecord, riwayatPasienRows);
-  }, [displayRecord, riwayatPasienRows, tab]);
+  }, [displayRecord, riwayatPasienRows, shouldRenderHistory]);
 
   useEffect(() => {
     setWaCopied(false);
@@ -877,24 +886,44 @@ function TindakanDetailDrawer({
     if (!open) setMobileTabMenuOpen(false);
   }, [open]);
 
-  // Jembatan Navigasi Otomatis (Auto-Jump Tab)
-  // Jika sedang di tab awal (Pasien) dan link laporan terdeteksi masuk (via Sync Drive),
-  // otomatis arahkan navigasi ke tab Klinis agar user langsung melihat hasilnya.
+  // Saat link laporan baru masuk via Sync Drive ketika user berada di tab Pasien,
+  // gulir ke bagian Klinis sambil menyediakan pintasan untuk membuka fokus tab Klinis.
   useEffect(() => {
-    if (!open || !displayRecord?.pci_report_link || tab !== "pasien") return;
+    if (!open) {
+      prevPciLinkRef.current = { id: null, link: "" };
+      return;
+    }
 
-    // Hanya auto-jump jika link tersebut baru saja muncul (via SWR/Sync)
-    // dan user sedang tidak aktif mengedit field lain di tab Pasien.
+    const currentId = displayRecord?.id ? String(displayRecord.id) : null;
+    const currentLink = String(displayRecord?.pci_report_link ?? "").trim();
+    const prev = prevPciLinkRef.current;
+    const isSameRecord = prev.id !== null && prev.id === currentId;
+    const linkJustArrived = isSameRecord && !prev.link && Boolean(currentLink);
+
+    prevPciLinkRef.current = { id: currentId, link: currentLink };
+
+    if (!linkJustArrived || tab !== "pasien") return;
+
     const timer = setTimeout(() => {
-      setTab("klinis");
+      sectionRefs.current.klinis?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
       toast.info("Laporan ditemukan!", {
-        description: "Navigasi otomatis dialihkan ke tab Klinis.",
-        duration: 3000,
+        description: "Tampilan digulir ke bagian Klinis.",
+        action: {
+          label: "Tab Klinis",
+          onClick: () => {
+            setTab("klinis");
+            contentPanelRef.current?.scrollTo({ top: 0, behavior: "auto" });
+          },
+        },
+        duration: 4000,
       });
     }, 1500);
 
     return () => clearTimeout(timer);
-  }, [open, displayRecord?.pci_report_link]);
+  }, [open, displayRecord?.id, displayRecord?.pci_report_link, tab]);
 
   useEffect(() => {
     if (!open) return;
@@ -1221,8 +1250,13 @@ function TindakanDetailDrawer({
                         hasData={hasData}
                         collapsed={sidebarCollapsed}
                         onClick={() => {
+                          const isSameTab = tab === t.id;
                           setTab(t.id);
                           setMobileTabMenuOpen(false);
+                          contentPanelRef.current?.scrollTo({
+                            top: 0,
+                            behavior: isSameTab ? "smooth" : "auto",
+                          });
                         }}
                       />
                     );
@@ -1261,6 +1295,7 @@ function TindakanDetailDrawer({
               </nav>
 
                 <div
+                  ref={contentPanelRef}
                   className={cn(
                     "clinical-detail-drawer-panel min-h-0 min-w-0 flex-1 overflow-y-auto px-3 py-3 sm:px-3 sm:py-3 2xl:px-5 2xl:py-5",
                     "bg-gradient-to-br from-slate-100 via-[#E6E9EF] to-slate-200 text-slate-700 scrollbar-thin scrollbar-thumb-slate-300/60",
@@ -1279,323 +1314,53 @@ function TindakanDetailDrawer({
                     Tidak ada data baris.
                   </p>
                 ) : (
-                  <>
-                    {/* Tab: History (Resume) */}
-                    <div className={cn(tab !== "history" && "hidden")}>
-                      {tab === "history" && (
-                        <div className="space-y-4 text-slate-800">
-                        <div>
-                          <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-800">
-                            Resume
-                          </h3>
-                          <p className="mt-1 text-xs font-medium leading-relaxed text-slate-600/95">
-                            Ringkasan semua bagian ada di versi teks WhatsApp di
-                            bawah. Lanjut: metadata sistem dan riwayat tindakan
-                            pasien yang sama.
-                          </p>
-                        </div>
-
-                        {/* Ringkasan Klinis Sesi Ini */}
-                        <div
-                          className={cn(
-                            "rounded-2xl border border-slate-200/70 bg-white/95 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-8px_rgba(15,23,42,0.06)] transition-all duration-300",
-                            "dark:border-slate-300/90 dark:bg-white dark:shadow-[0_1px_3px_rgba(15,23,42,0.08)]",
-                          )}
-                        >
-                          <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Hasil Klinis Sesi Ini
-                          </h3>
-                          <div className="mt-3 space-y-3">
-                            <div className="grid grid-cols-2 gap-4">
-                              <div>
-                                <dt className="text-[10px] font-medium uppercase tracking-[0.1em] text-slate-500/95">
-                                  Diagnosa Awal & Severity
-                                </dt>
-                                <dd className="mt-1 flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-semibold text-slate-900/95">
-                                    {displayRecord.diagnosa || "—"}
-                                  </span>
-                                  {displayRecord.severity_level && (
-                                    <span
-                                      className={cn(
-                                        "rounded-lg bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800 ring-1 ring-rose-200/90",
-                                      )}
-                                    >
-                                      Lvl {displayRecord.severity_level}
-                                    </span>
-                                  )}
-                                </dd>
-                              </div>
-                              <div>
-                                {/* Kelompok Kasus (Grup) dikosongkan agar tidak mengisi otomatis */}
-                              </div>
-                            </div>
-                            {displayRecord.kesimpulan_laporan && (
-                              <div>
-                                <dt className="text-[10px] font-medium uppercase tracking-[0.1em] text-slate-500/95">
-                                  Hasil Akhir (Temuan Medis)
-                                </dt>
-                                <dd
-                                  className={cn(
-                                    "mt-1 border-l-2 border-indigo-300/60 pl-3 text-xs font-medium italic leading-relaxed text-slate-700/95",
-                                  )}
-                                >
-                                  {displayRecord.kesimpulan_laporan}
-                                </dd>
-                              </div>
-                            )}
-                            {displayRecord.plan_medis && (
-                              <div>
-                                <dt className="text-[10px] font-medium uppercase tracking-[0.1em] text-slate-500/95">
-                                  Rencana Lanjutan (Plan)
-                                </dt>
-                                <dd className="mt-1 text-xs font-medium leading-relaxed text-slate-700/95">
-                                  {displayRecord.plan_medis}
-                                </dd>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        <div
-                          className={cn(
-                            "rounded-2xl border border-slate-200/70 bg-white/95 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-8px_rgba(15,23,42,0.06)] transition-all duration-300",
-                            "dark:border-slate-300/90 dark:bg-white dark:shadow-[0_1px_3px_rgba(15,23,42,0.08)]",
-                          )}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                              Versi teks WhatsApp
-                            </p>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                if (!resumeWhatsAppText) return;
-                                try {
-                                  await navigator.clipboard.writeText(
-                                    resumeWhatsAppText,
-                                  );
-                                  setWaCopied(true);
-                                  window.setTimeout(
-                                    () => setWaCopied(false),
-                                    2500,
-                                  );
-                                } catch {
-                                  setWaCopied(false);
-                                }
-                              }}
-                              disabled={!resumeWhatsAppText}
-                              className={cn(
-                                "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.1em] transition-all duration-300 disabled:opacity-50",
-                                "border-slate-700/20 bg-slate-800 text-white shadow-sm hover:bg-slate-900",
-                              )}
-                            >
-                              <Copy size={14} aria-hidden />
-                              Salin untuk WA
-                            </button>
-                          </div>
-                          {waCopied ? (
-                            <p
-                              className="mt-2 text-xs font-semibold text-emerald-700"
-                              role="status"
-                            >
-                              Tersalin — tempel di WhatsApp.
-                            </p>
-                          ) : null}
-                          <label className="mt-3 block">
-                            <span className="sr-only">
-                              Pratinjau teks WhatsApp
-                            </span>
-                            <textarea
-                              readOnly
-                              value={resumeWhatsAppText}
-                              rows={8}
-                              className={cn(
-                                "mt-1 w-full resize-none rounded-xl border border-slate-200/80 bg-slate-50/90 px-3 py-2.5 font-mono text-[11px] font-medium leading-relaxed text-slate-800/95 outline-none transition-all duration-300",
-                                "placeholder:text-slate-400",
-                              )}
-                            />
-                          </label>
-                        </div>
-
-                        <div
-                          className={cn(
-                            "rounded-xl border border-slate-200/70 bg-white/95 px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-8px_rgba(15,23,42,0.05)] transition-all duration-300",
-                            "dark:border-slate-300/90 dark:bg-white",
-                          )}
-                        >
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Metadata sistem
-                          </p>
-                          <dl className="mt-3 grid grid-cols-1 gap-4 text-xs sm:grid-cols-3">
-                            {(
-                              [
-                                ["id", "ID kasus"],
-                                ["created_at", "Dibuat"],
-                                ["updated_at", "Diperbarui"],
-                              ] as const
-                            ).map(([key, label]) => {
-                              const rec = displayRecord as unknown as Record<
-                                string,
-                                unknown
-                              >;
-                              const raw =
-                                key === "id"
-                                  ? displayRecord.id
-                                  : key === "updated_at"
-                                    ? getWireframeFieldValue(rec, "updated_at") ||
-                                      getWireframeFieldValue(rec, "inserted_at")
-                                    : getWireframeFieldValue(rec, key);
-                              const display =
-                                key === "id"
-                                  ? raw != null && String(raw).trim() !== ""
-                                    ? String(raw)
-                                    : "—"
-                                  : formatFieldValue(key, raw);
-                              return (
-                                <div key={key}>
-                                  <dt className="text-[10px] font-medium uppercase tracking-[0.1em] text-slate-500/95">
-                                    {label}
-                                  </dt>
-                                  <dd className="mt-1 font-mono text-sm font-semibold text-slate-900/95">
-                                    {display}
-                                  </dd>
-                                </div>
-                              );
-                            })}
-                          </dl>
-                        </div>
-
-                        <section className="space-y-3">
-                          <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-700/95">
-                              Riwayat tindakan pasien
-                            </p>
-                            <p className="text-[10px] font-medium text-slate-600">
-                              {displayRecord.no_rm
-                                ? `NO. RM: ${String(displayRecord.no_rm).trim()}`
-                                : displayRecord.pasien_id
-                                  ? `PASIEN ID: ${String(displayRecord.pasien_id).trim()}`
-                                  : "IDENTITAS PASIEN TERBATAS"}
-                            </p>
-                          </div>
-                          {riwayatPasienRows.length === 0 ? (
-                            <p
-                              className={cn(
-                                "rounded-xl border border-dashed border-slate-300 bg-white px-4 py-4 text-xs font-medium text-slate-600",
-                              )}
-                            >
-                              Tidak ada baris lain yang cocok dengan RM / ID
-                              pasien ini dalam snapshot data saat ini.
-                            </p>
-                          ) : (
-                            <ul className="space-y-2">
-                              {riwayatPasienRows.map((r, idx) => {
-                                const rid = String(r.id ?? "").trim();
-                                const curId = String(
-                                  displayRecord.id ?? "",
-                                ).trim();
-                                const isCurrent =
-                                  rid !== "" && curId !== "" && rid === curId;
-                                return (
-                                  <li
-                                    key={rid || `peer-${idx}-${r.tanggal ?? ""}`}
-                                    className={cn(
-                                      "rounded-xl border px-4 py-3 text-sm text-slate-800/95 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-300",
-                                      isCurrent
-                                        ? "border-indigo-200/80 bg-indigo-50/50 ring-1 ring-indigo-200/40"
-                                        : "border-slate-200/70 bg-white/90 hover:border-slate-300/80",
-                                    )}
-                                  >
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <span className="font-mono text-xs font-bold text-slate-800">
-                                        {formatFieldValue(
-                                          "tanggal_tindakan",
-                                          getWireframeFieldValue(
-                                            r as unknown as Record<
-                                              string,
-                                              unknown
-                                            >,
-                                            "tanggal_tindakan",
-                                          ),
-                                        )}
-                                      </span>
-                                      {isCurrent ? (
-                                        <span
-                                          className={cn(
-                                            "rounded-lg border border-slate-700/25 bg-slate-800 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-white shadow-sm",
-                                          )}
-                                        >
-                                          KASUS INI
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                    <p className="mt-1.5 font-bold text-slate-900">
-                                      {r.tindakan?.trim() || "—"}
-                                      {r.kategori && (
-                                        <span
-                                          className={cn(
-                                            "ml-2 rounded-lg border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-700",
-                                          )}
-                                        >
-                                          {r.kategori}
-                                        </span>
-                                      )}
-                                    </p>
-                                    {r.kesimpulan_laporan && (
-                                      <p className="mt-1 text-[11px] italic text-slate-600 line-clamp-1">
-                                        {r.kesimpulan_laporan}
-                                      </p>
-                                    )}
-                                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-medium text-slate-700">
-                                      <span>
-                                        <span className="mr-1 font-bold uppercase tracking-tighter text-slate-500">
-                                          Dokter:
-                                        </span>
-                                        {r.dokter?.trim() || "—"}
-                                      </span>
-                                      <span>
-                                        <span className="mr-1 font-bold uppercase tracking-tighter text-slate-500">
-                                          Ruangan:
-                                        </span>
-                                        {r.ruangan?.trim() || "—"}
-                                      </span>
-                                    </div>
-                                    {r.pci_report_link && (
-                                      <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-200/20">
-                                        <a
-                                          href={r.pci_report_link}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="inline-flex items-center gap-1 rounded bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-colors"
-                                        >
-                                          <FileText size={11} className="mr-1 inline" />
-                                          LIHAT PDF
-                                        </a>
-                                      </div>
-                                    )}
-                                  </li>
-                                );
-                              })}
-                            </ul>
-                          )}
-                        </section>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Other Tabs */}
+                  <div className={cn(isPasienOverview && "space-y-6 pb-4")}>
                     {WIREFRAME_DRAWER_TABS.filter((x) => x.id !== "history").map(
-                      (def) => (
-                        <div
-                          key={def.id}
-                          className={cn("space-y-3", tab !== def.id && "hidden")}
-                        >
-                          {tab === def.id && (
-                            <>
-                              <h3 className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-800/95">
-                                {def.label}
+                      (def) => {
+                        const isVisible = isPasienOverview || tab === def.id;
+                        if (!isVisible) return null;
+                        const SectionIcon = TAB_ICONS[def.id];
+                        return (
+                          <section
+                            key={def.id}
+                            id={`tindakan-drawer-section-${def.id}`}
+                            ref={(el) => {
+                              sectionRefs.current[def.id] = el;
+                            }}
+                            className={cn(
+                              "scroll-mt-3 space-y-3",
+                              isPasienOverview &&
+                                def.id !== "pasien" &&
+                                "border-t border-slate-300/85 pt-5",
+                            )}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-800/95">
+                                {isPasienOverview && SectionIcon ? (
+                                  <SectionIcon
+                                    size={13}
+                                    className="shrink-0 text-slate-600"
+                                    aria-hidden
+                                  />
+                                ) : null}
+                                <span>{def.label}</span>
                               </h3>
+                              {isPasienOverview && def.id !== "pasien" ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTab(def.id);
+                                    contentPanelRef.current?.scrollTo({
+                                      top: 0,
+                                      behavior: "auto",
+                                    });
+                                  }}
+                                  className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 transition-colors hover:bg-slate-200/80 hover:text-slate-800"
+                                >
+                                  Fokus tab
+                                </button>
+                              ) : null}
+                            </div>
                               {def.id === "fast_track" ? (
                             <div className="rounded-xl border border-[#9AA8B8]/80 bg-[#B8C5D3] p-3 shadow-none">
                                                             <FastTrackBlock
@@ -2319,12 +2084,345 @@ function TindakanDetailDrawer({
                               )}
                             </>
                           )}
-                        </>
-                      )}
-                    </div>
-                  ),
+                          </section>
+                        );
+                      },
                     )}
-                  </>
+
+                    {shouldRenderHistory && (
+                      <section
+                        id="tindakan-drawer-section-history"
+                        ref={(el) => {
+                          sectionRefs.current.history = el;
+                        }}
+                        className={cn(
+                          "scroll-mt-3 space-y-4 text-slate-800",
+                          isPasienOverview && "border-t border-slate-300/85 pt-5",
+                        )}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-800">
+                              {isPasienOverview ? (
+                                <History
+                                  size={13}
+                                  className="shrink-0 text-slate-600"
+                                  aria-hidden
+                                />
+                              ) : null}
+                              <span>Resume</span>
+                            </h3>
+                            {isPasienOverview ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTab("history");
+                                  contentPanelRef.current?.scrollTo({
+                                    top: 0,
+                                    behavior: "auto",
+                                  });
+                                }}
+                                className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 transition-colors hover:bg-slate-200/80 hover:text-slate-800"
+                              >
+                                Fokus tab
+                              </button>
+                            ) : null}
+                          </div>
+                          <p className="mt-1 text-xs font-medium leading-relaxed text-slate-600/95">
+                            Ringkasan semua bagian ada di versi teks WhatsApp di
+                            bawah. Lanjut: metadata sistem dan riwayat tindakan
+                            pasien yang sama.
+                          </p>
+                        </div>
+
+                        {/* Ringkasan Klinis Sesi Ini */}
+                        <div
+                          className={cn(
+                            "rounded-2xl border border-slate-200/70 bg-white/95 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-8px_rgba(15,23,42,0.06)] transition-all duration-300",
+                            "dark:border-slate-300/90 dark:bg-white dark:shadow-[0_1px_3px_rgba(15,23,42,0.08)]",
+                          )}
+                        >
+                          <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                            Hasil Klinis Sesi Ini
+                          </h3>
+                          <div className="mt-3 space-y-3">
+                            <div className="grid grid-cols-2 gap-4">
+                              <div>
+                                <dt className="text-[10px] font-medium uppercase tracking-[0.1em] text-slate-500/95">
+                                  Diagnosa Awal & Severity
+                                </dt>
+                                <dd className="mt-1 flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-semibold text-slate-900/95">
+                                    {displayRecord.diagnosa || "—"}
+                                  </span>
+                                  {displayRecord.severity_level && (
+                                    <span
+                                      className={cn(
+                                        "rounded-lg bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800 ring-1 ring-rose-200/90",
+                                      )}
+                                    >
+                                      Lvl {displayRecord.severity_level}
+                                    </span>
+                                  )}
+                                </dd>
+                              </div>
+                              <div>
+                                {/* Kelompok Kasus (Grup) dikosongkan agar tidak mengisi otomatis */}
+                              </div>
+                            </div>
+                            {displayRecord.kesimpulan_laporan && (
+                              <div>
+                                <dt className="text-[10px] font-medium uppercase tracking-[0.1em] text-slate-500/95">
+                                  Hasil Akhir (Temuan Medis)
+                                </dt>
+                                <dd
+                                  className={cn(
+                                    "mt-1 border-l-2 border-indigo-300/60 pl-3 text-xs font-medium italic leading-relaxed text-slate-700/95",
+                                  )}
+                                >
+                                  {displayRecord.kesimpulan_laporan}
+                                </dd>
+                              </div>
+                            )}
+                            {displayRecord.plan_medis && (
+                              <div>
+                                <dt className="text-[10px] font-medium uppercase tracking-[0.1em] text-slate-500/95">
+                                  Rencana Lanjutan (Plan)
+                                </dt>
+                                <dd className="mt-1 text-xs font-medium leading-relaxed text-slate-700/95">
+                                  {displayRecord.plan_medis}
+                                </dd>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div
+                          className={cn(
+                            "rounded-2xl border border-slate-200/70 bg-white/95 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-8px_rgba(15,23,42,0.06)] transition-all duration-300",
+                            "dark:border-slate-300/90 dark:bg-white dark:shadow-[0_1px_3px_rgba(15,23,42,0.08)]",
+                          )}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                              Versi teks WhatsApp
+                            </p>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!resumeWhatsAppText) return;
+                                try {
+                                  await navigator.clipboard.writeText(
+                                    resumeWhatsAppText,
+                                  );
+                                  setWaCopied(true);
+                                  window.setTimeout(
+                                    () => setWaCopied(false),
+                                    2500,
+                                  );
+                                } catch {
+                                  setWaCopied(false);
+                                }
+                              }}
+                              disabled={!resumeWhatsAppText}
+                              className={cn(
+                                "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.1em] transition-all duration-300 disabled:opacity-50",
+                                "border-slate-700/20 bg-slate-800 text-white shadow-sm hover:bg-slate-900",
+                              )}
+                            >
+                              <Copy size={14} aria-hidden />
+                              Salin untuk WA
+                            </button>
+                          </div>
+                          {waCopied ? (
+                            <p
+                              className="mt-2 text-xs font-semibold text-emerald-700"
+                              role="status"
+                            >
+                              Tersalin — tempel di WhatsApp.
+                            </p>
+                          ) : null}
+                          <label className="mt-3 block">
+                            <span className="sr-only">
+                              Pratinjau teks WhatsApp
+                            </span>
+                            <textarea
+                              readOnly
+                              value={resumeWhatsAppText}
+                              rows={8}
+                              className={cn(
+                                "mt-1 w-full resize-none rounded-xl border border-slate-200/80 bg-slate-50/90 px-3 py-2.5 font-mono text-[11px] font-medium leading-relaxed text-slate-800/95 outline-none transition-all duration-300",
+                                "placeholder:text-slate-400",
+                              )}
+                            />
+                          </label>
+                        </div>
+
+                        <div
+                          className={cn(
+                            "rounded-xl border border-slate-200/70 bg-white/95 px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-8px_rgba(15,23,42,0.05)] transition-all duration-300",
+                            "dark:border-slate-300/90 dark:bg-white",
+                          )}
+                        >
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                            Metadata sistem
+                          </p>
+                          <dl className="mt-3 grid grid-cols-1 gap-4 text-xs sm:grid-cols-3">
+                            {(
+                              [
+                                ["id", "ID kasus"],
+                                ["created_at", "Dibuat"],
+                                ["updated_at", "Diperbarui"],
+                              ] as const
+                            ).map(([key, label]) => {
+                              const rec = displayRecord as unknown as Record<
+                                string,
+                                unknown
+                              >;
+                              const raw =
+                                key === "id"
+                                  ? displayRecord.id
+                                  : key === "updated_at"
+                                    ? getWireframeFieldValue(rec, "updated_at") ||
+                                      getWireframeFieldValue(rec, "inserted_at")
+                                    : getWireframeFieldValue(rec, key);
+                              const display =
+                                key === "id"
+                                  ? raw != null && String(raw).trim() !== ""
+                                    ? String(raw)
+                                    : "—"
+                                  : formatFieldValue(key, raw);
+                              return (
+                                <div key={key}>
+                                  <dt className="text-[10px] font-medium uppercase tracking-[0.1em] text-slate-500/95">
+                                    {label}
+                                  </dt>
+                                  <dd className="mt-1 font-mono text-sm font-semibold text-slate-900/95">
+                                    {display}
+                                  </dd>
+                                </div>
+                              );
+                            })}
+                          </dl>
+                        </div>
+
+                        <section className="space-y-3">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-700/95">
+                              Riwayat tindakan pasien
+                            </p>
+                            <p className="text-[10px] font-medium text-slate-600">
+                              {displayRecord.no_rm
+                                ? `NO. RM: ${String(displayRecord.no_rm).trim()}`
+                                : displayRecord.pasien_id
+                                  ? `PASIEN ID: ${String(displayRecord.pasien_id).trim()}`
+                                  : "IDENTITAS PASIEN TERBATAS"}
+                            </p>
+                          </div>
+                          {riwayatPasienRows.length === 0 ? (
+                            <p
+                              className={cn(
+                                "rounded-xl border border-dashed border-slate-300 bg-white px-4 py-4 text-xs font-medium text-slate-600",
+                              )}
+                            >
+                              Tidak ada baris lain yang cocok dengan RM / ID
+                              pasien ini dalam snapshot data saat ini.
+                            </p>
+                          ) : (
+                            <ul className="space-y-2">
+                              {riwayatPasienRows.map((r, idx) => {
+                                const rid = String(r.id ?? "").trim();
+                                const curId = String(
+                                  displayRecord.id ?? "",
+                                ).trim();
+                                const isCurrent =
+                                  rid !== "" && curId !== "" && rid === curId;
+                                return (
+                                  <li
+                                    key={rid || `peer-${idx}-${r.tanggal ?? ""}`}
+                                    className={cn(
+                                      "rounded-xl border px-4 py-3 text-sm text-slate-800/95 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-300",
+                                      isCurrent
+                                        ? "border-indigo-200/80 bg-indigo-50/50 ring-1 ring-indigo-200/40"
+                                        : "border-slate-200/70 bg-white/90 hover:border-slate-300/80",
+                                    )}
+                                  >
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-mono text-xs font-bold text-slate-800">
+                                        {formatFieldValue(
+                                          "tanggal_tindakan",
+                                          getWireframeFieldValue(
+                                            r as unknown as Record<
+                                              string,
+                                              unknown
+                                            >,
+                                            "tanggal_tindakan",
+                                          ),
+                                        )}
+                                      </span>
+                                      {isCurrent ? (
+                                        <span
+                                          className={cn(
+                                            "rounded-lg border border-slate-700/25 bg-slate-800 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-white shadow-sm",
+                                          )}
+                                        >
+                                          KASUS INI
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <p className="mt-1.5 font-bold text-slate-900">
+                                      {r.tindakan?.trim() || "—"}
+                                      {r.kategori && (
+                                        <span
+                                          className={cn(
+                                            "ml-2 rounded-lg border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-700",
+                                          )}
+                                        >
+                                          {r.kategori}
+                                        </span>
+                                      )}
+                                    </p>
+                                    {r.kesimpulan_laporan && (
+                                      <p className="mt-1 text-[11px] italic text-slate-600 line-clamp-1">
+                                        {r.kesimpulan_laporan}
+                                      </p>
+                                    )}
+                                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-medium text-slate-700">
+                                      <span>
+                                        <span className="mr-1 font-bold uppercase tracking-tighter text-slate-500">
+                                          Dokter:
+                                        </span>
+                                        {r.dokter?.trim() || "—"}
+                                      </span>
+                                      <span>
+                                        <span className="mr-1 font-bold uppercase tracking-tighter text-slate-500">
+                                          Ruangan:
+                                        </span>
+                                        {r.ruangan?.trim() || "—"}
+                                      </span>
+                                    </div>
+                                    {r.pci_report_link && (
+                                      <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-200/20">
+                                        <a
+                                          href={r.pci_report_link}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 rounded bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-colors"
+                                        >
+                                          <FileText size={11} className="mr-1 inline" />
+                                          LIHAT PDF
+                                        </a>
+                                      </div>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                        </section>
+                      </section>
+                    )}
+                  </div>
                 )}
               </div>
             </div>

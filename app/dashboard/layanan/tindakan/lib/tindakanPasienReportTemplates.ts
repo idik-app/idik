@@ -103,7 +103,7 @@ export function parseSubPemakaian(txt: string) {
 }
 
 export const ALL_COLUMNS_MAP: Record<string, string> = {
-  tanggal: "Tanggal & Waktu",
+  tanggal: "Tanggal Tindakan",
   no_rm: "No. RM",
   nama_pasien: "Nama Pasien",
   jenis_kelamin: "Jenis Kelamin",
@@ -158,7 +158,7 @@ export const ALL_COLUMNS_MAP: Record<string, string> = {
   total: "Perolehan BPJS",
   krs: "Total KRS",
   selisih: "Selisih (Perolehan BPJS − Total KRS)",
-  pemakaian: "Pemakaian Alkes (Semua)",
+  pemakaian: "Pemakaian (Teks) / Semua Alkes",
   pemakaian_konsolidasi: "Alkes Konsolidasi",
   pemakaian_non_konsolidasi: "Alkes Non-Konsolidasi",
   pemakaian_stent: "Alkes Stent",

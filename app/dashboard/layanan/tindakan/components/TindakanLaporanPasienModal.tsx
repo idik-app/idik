@@ -30,7 +30,7 @@ const COLUMN_CATEGORIES = [
   {
     name: "Pasien",
     columns: [
-      { key: "tanggal", label: "Tanggal & Waktu" },
+      { key: "tanggal", label: "Tanggal Tindakan" },
       { key: "no_rm", label: "No. RM" },
       { key: "nama_pasien", label: "Nama Pasien" },
       { key: "jenis_kelamin", label: "Jenis Kelamin" },
@@ -87,6 +87,7 @@ const COLUMN_CATEGORIES = [
       { key: "fast_track_sign_in", label: "Sign In Fast-Track" },
       { key: "fast_track_time_out", label: "Time Out Fast-Track" },
       { key: "fast_track_sign_out", label: "Sign Out Fast-Track" },
+      { key: "resume", label: "Resume Medis" },
     ]
   },
   {
@@ -104,7 +105,7 @@ const COLUMN_CATEGORIES = [
   {
     name: "Farmasi / Depo (Logistik)",
     columns: [
-      { key: "pemakaian", label: "Pemakaian Alkes (Semua)" },
+      { key: "pemakaian", label: "Pemakaian (Teks) / Semua Alkes" },
       { key: "pemakaian_konsolidasi", label: "Alkes Konsolidasi" },
       { key: "pemakaian_non_konsolidasi", label: "Alkes Non-Konsolidasi" },
       { key: "pemakaian_stent", label: "Alkes Stent" },
@@ -127,6 +128,10 @@ const COLUMN_CATEGORIES = [
     columns: [
       { key: "pembiayaan", label: "Pembiayaan" },
       { key: "kelas_pembiayaan", label: "Kelas Pembiayaan" },
+      { key: "kelas", label: "Kelas Perawatan" },
+      { key: "lama_perawatan", label: "Lama Perawatan" },
+      { key: "level", label: "Level" },
+      { key: "perolehan", label: "Perolehan" },
       { key: "tarif_tindakan", label: "Tarif Tindakan" },
       { key: "consumable", label: "Consumable" },
       { key: "total", label: "Perolehan BPJS" },
@@ -148,11 +153,6 @@ const COLUMN_CATEGORIES = [
       { key: "inserted_at", label: "Waktu Input Sistem" },
       { key: "status_keterangan", label: "Keterangan Status / Batal" },
       { key: "status_duplikat", label: "Status Duplikat" },
-      { key: "kelas", label: "Kelas Perawatan" },
-      { key: "lama_perawatan", label: "Lama Perawatan" },
-      { key: "level", label: "Level" },
-      { key: "perolehan", label: "Perolehan" },
-      { key: "resume", label: "Resume Medis" },
       { key: "keterangan", label: "Keterangan" },
     ]
   }
@@ -631,6 +631,10 @@ function getTabIdForColumnKey(key: string): WireframeTabId {
 
     case "pembiayaan":
     case "kelas_pembiayaan":
+    case "kelas":
+    case "lama_perawatan":
+    case "level":
+    case "perolehan":
     case "tarif_tindakan":
     case "total":
     case "krs":
@@ -653,6 +657,9 @@ function getTabIdForColumnKey(key: string): WireframeTabId {
     case "billing_simrs":
     case "pj_laporan":
       return "kelengkapan";
+
+    case "resume":
+      return "history";
 
     default:
       return "pasien";

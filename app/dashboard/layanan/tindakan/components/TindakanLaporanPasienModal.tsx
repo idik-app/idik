@@ -19,6 +19,10 @@ import {
 import { normalizeNamaPasien } from "@/app/dashboard/pasien/utils/normalizeNamaPasien";
 import { tanggalBarisKeYmdWib } from "../lib/tanggalBarisWib";
 import {
+  classifyDomisiliSurabaya,
+  type DomisiliCategory,
+} from "../lib/domisiliSurabaya";
+import {
   buildPasienReportHtml,
   buildPasienReportWhatsAppText,
   downloadPasienReportExcel,
@@ -799,6 +803,7 @@ export default function TindakanLaporanPasienModal({
   const [selectedTindakan, setSelectedTindakan] = useState<string[]>([]);
   const [selectedPembiayaan, setSelectedPembiayaan] = useState<string[]>([]);
   const [selectedStatus, setSelectedStatus] = useState<string[]>([]);
+  const [domisiliFilter, setDomisiliFilter] = useState<DomisiliCategory | "all">("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -982,8 +987,7 @@ export default function TindakanLaporanPasienModal({
     return Array.from(set).sort();
   }, [reportRows]);
 
-  // Apply filters with useMemo to keep UI performant
-  const filteredRows = useMemo(() => {
+  const rowsBeforeDomisili = useMemo(() => {
     let result = [...reportRows];
 
     if (filterTanggalFrom) {
@@ -1054,7 +1058,13 @@ export default function TindakanLaporanPasienModal({
     searchTerm,
   ]);
 
-  // Dashboard KPI card calculations (Memoized)
+  const filteredRows = useMemo(() => {
+    if (domisiliFilter === "all") return rowsBeforeDomisili;
+    return rowsBeforeDomisili.filter(
+      (r) => classifyDomisiliSurabaya(r.alamat) === domisiliFilter,
+    );
+  }, [rowsBeforeDomisili, domisiliFilter]);
+
   const kpis = useMemo(() => {
     const totalTindakan = filteredRows.length;
     const uniquePasienRms = new Set(
@@ -1062,7 +1072,26 @@ export default function TindakanLaporanPasienModal({
     );
     const totalPasien = uniquePasienRms.size;
 
-    // Pembiayaan breakdown
+    const pasienDomisiliMap = new Map<string, DomisiliCategory>();
+    rowsBeforeDomisili.forEach((r, idx) => {
+      const rm = displayRm(r as any);
+      const key = rm || `row-${r.id ?? idx}`;
+      const cat = classifyDomisiliSurabaya(r.alamat);
+      const prev = pasienDomisiliMap.get(key);
+      if (!prev || (prev === "kosong" && cat !== "kosong")) {
+        pasienDomisiliMap.set(key, cat);
+      }
+    });
+
+    let dalamSurabaya = 0;
+    let luarSurabaya = 0;
+    let alamatKosong = 0;
+    pasienDomisiliMap.forEach((cat) => {
+      if (cat === "surabaya") dalamSurabaya++;
+      else if (cat === "luar_surabaya") luarSurabaya++;
+      else alamatKosong++;
+    });
+
     const bayarMap: Record<string, number> = {};
     filteredRows.forEach((r) => {
       const p = r.pembiayaan || "Lainnya";
@@ -1072,7 +1101,6 @@ export default function TindakanLaporanPasienModal({
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3);
 
-    // Status breakdown
     const statusMap: Record<string, number> = {};
     filteredRows.forEach((r) => {
       const s = String(r.status || "DRAFT").toUpperCase();
@@ -1082,10 +1110,16 @@ export default function TindakanLaporanPasienModal({
     return {
       totalPasien,
       totalTindakan,
+      domisili: {
+        dalamSurabaya,
+        luarSurabaya,
+        alamatKosong,
+        totalUnik: pasienDomisiliMap.size,
+      },
       bayarSorted,
       statusMap,
     };
-  }, [filteredRows]);
+  }, [filteredRows, rowsBeforeDomisili]);
 
   // Pagination calculations (Memoized)
   const paginatedRows = useMemo(() => {
@@ -1104,6 +1138,7 @@ export default function TindakanLaporanPasienModal({
     selectedTindakan,
     selectedPembiayaan,
     selectedStatus,
+    domisiliFilter,
     searchTerm,
     itemsPerPage,
   ]);
@@ -1166,6 +1201,9 @@ export default function TindakanLaporanPasienModal({
     if (selectedTindakan.length > 0) filters.push(`Tindakan: ${selectedTindakan.join(", ")}`);
     if (selectedPembiayaan.length > 0) filters.push(`Pembiayaan: ${selectedPembiayaan.join(", ")}`);
     if (selectedStatus.length > 0) filters.push(`Status: ${selectedStatus.join(", ")}`);
+    if (domisiliFilter === "surabaya") filters.push("Domisili: Dalam Surabaya");
+    else if (domisiliFilter === "luar_surabaya") filters.push("Domisili: Luar Surabaya");
+    else if (domisiliFilter === "kosong") filters.push("Domisili: Alamat Kosong");
     if (searchTerm) filters.push(`Cari: "${searchTerm}"`);
 
     return buildPasienReportWhatsAppText({
@@ -1173,7 +1211,7 @@ export default function TindakanLaporanPasienModal({
       rows: filteredRows,
       activeFilters: filters,
     });
-  }, [dateRangeLabel, filteredRows, selectedDokter, selectedTindakan, selectedPembiayaan, selectedStatus, searchTerm]);
+  }, [dateRangeLabel, filteredRows, selectedDokter, selectedTindakan, selectedPembiayaan, selectedStatus, domisiliFilter, searchTerm]);
 
   const handleDownloadExcel = useCallback(() => {
     downloadPasienReportExcel({
@@ -1412,20 +1450,98 @@ export default function TindakanLaporanPasienModal({
                   visibleCardsCount === 3 && "sm:grid-cols-3",
                   visibleCardsCount >= 4 && "sm:grid-cols-2 lg:grid-cols-4"
                 )}>
-                  {/* Card 1: Total Pasien */}
                   {actualShowPasien && (
                     <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Total Pasien Unik
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-white/80">
+                          Total Pasien Unik
+                        </div>
+                        {domisiliFilter !== "all" && (
+                          <button
+                            type="button"
+                            onClick={() => setDomisiliFilter("all")}
+                            className="text-[9px] font-bold text-indigo-600 hover:underline dark:text-indigo-300"
+                          >
+                            Reset
+                          </button>
+                        )}
                       </div>
                       <div className="mt-1 flex items-baseline gap-2">
-                        <span className="text-2xl font-black text-slate-800 dark:text-white">
+                        <span className="text-2xl font-black tabular-nums text-slate-800 dark:text-white">
                           {kpis.totalPasien}
                         </span>
-                        <span className="text-[10px] font-semibold text-slate-500">Pasien</span>
+                        <span className="text-[10px] font-semibold text-slate-500 dark:text-white/80">
+                          Pasien
+                        </span>
                       </div>
-                      <div className="mt-1.5 text-[9px] text-slate-400">
-                        Berdasarkan nomor rekam medis
+                      <div className="mt-1.5 space-y-1 text-[10px]">
+                        {(() => {
+                          const totalDom = kpis.domisili.totalUnik;
+                          const pct = (n: number) =>
+                            totalDom > 0 ? Math.round((n / totalDom) * 100) : 0;
+                          const toggleDom = (cat: DomisiliCategory) =>
+                            setDomisiliFilter((prev) => (prev === cat ? "all" : cat));
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => toggleDom("surabaya")}
+                                title="Klik untuk menyaring pasien dalam Kota Surabaya"
+                                className={cn(
+                                  "flex w-full items-center justify-between rounded-md border px-2 py-0.5 text-left transition",
+                                  domisiliFilter === "surabaya"
+                                    ? "border-emerald-500 bg-emerald-50 text-emerald-900 dark:border-emerald-400 dark:bg-emerald-950/60 dark:text-white"
+                                    : "border-transparent hover:border-slate-200 hover:bg-slate-50 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/70",
+                                )}
+                              >
+                                <span className="font-medium text-slate-600 dark:text-white/85">
+                                  Dalam Surabaya
+                                </span>
+                                <span className="font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                                  {kpis.domisili.dalamSurabaya} ({pct(kpis.domisili.dalamSurabaya)}%)
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => toggleDom("luar_surabaya")}
+                                title="Klik untuk menyaring pasien di luar Kota Surabaya"
+                                className={cn(
+                                  "flex w-full items-center justify-between rounded-md border px-2 py-0.5 text-left transition",
+                                  domisiliFilter === "luar_surabaya"
+                                    ? "border-amber-500 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-950/60 dark:text-white"
+                                    : "border-transparent hover:border-slate-200 hover:bg-slate-50 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/70",
+                                )}
+                              >
+                                <span className="font-medium text-slate-600 dark:text-white/85">
+                                  Luar Surabaya
+                                </span>
+                                <span className="font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                                  {kpis.domisili.luarSurabaya} ({pct(kpis.domisili.luarSurabaya)}%)
+                                </span>
+                              </button>
+                              {kpis.domisili.alamatKosong > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleDom("kosong")}
+                                  title="Klik untuk menyaring pasien yang belum memiliki alamat"
+                                  className={cn(
+                                    "flex w-full items-center justify-between rounded-md border px-2 py-0.5 text-left transition",
+                                    domisiliFilter === "kosong"
+                                      ? "border-slate-400 bg-slate-100 text-slate-900 dark:border-zinc-500 dark:bg-zinc-800 dark:text-white"
+                                      : "border-transparent hover:border-slate-200 hover:bg-slate-50 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/70",
+                                  )}
+                                >
+                                  <span className="font-medium text-slate-500 dark:text-white/80">
+                                    Alamat kosong
+                                  </span>
+                                  <span className="font-bold tabular-nums text-slate-600 dark:text-white/90">
+                                    {kpis.domisili.alamatKosong} ({pct(kpis.domisili.alamatKosong)}%)
+                                  </span>
+                                </button>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
                   )}
@@ -1576,11 +1692,11 @@ export default function TindakanLaporanPasienModal({
                     newlyAddedKeys={newlyAddedKeys}
                   />
 
-                  {/* Reset button */}
                   {(selectedDokter.length > 0 ||
                     selectedTindakan.length > 0 ||
                     selectedPembiayaan.length > 0 ||
                     selectedStatus.length > 0 ||
+                    domisiliFilter !== "all" ||
                     searchTerm !== "") && (
                     <button
                       type="button"
@@ -1589,6 +1705,7 @@ export default function TindakanLaporanPasienModal({
                         setSelectedTindakan([]);
                         setSelectedPembiayaan([]);
                         setSelectedStatus([]);
+                        setDomisiliFilter("all");
                         setSearchTerm("");
                       }}
                       className="h-9 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-600 transition hover:bg-rose-100 active:scale-95 shrink-0"

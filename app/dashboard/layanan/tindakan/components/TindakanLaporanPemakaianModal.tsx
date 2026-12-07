@@ -4,13 +4,6 @@ import { useCallback, useMemo, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Package, Search, ChevronLeft, ChevronRight, X } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import * as DialogPrimitive from "@radix-ui/react-dialog";
 import type { PasienOption } from "@/components/ui/pasien-combobox";
 import { cn } from "@/lib/utils";
 import { UI_LAYERS, Z_INDEX_VALUES } from "@/lib/ui/layers";
@@ -28,9 +21,20 @@ import {
   buildPemakaianAlkesReportHtml,
   buildPemakaianAlkesWhatsAppText,
   downloadPemakaianAlkesExcel,
-  wrapReportHtmlDocument,
 } from "../lib/tindakanReportTemplates";
 import { tanggalBarisKeYmdWib } from "../lib/tanggalBarisWib";
+
+type ParsedPemakaian = {
+  KONSOLIDASI: string[];
+  NON_KONSOLIDASI: string[];
+  ALKES_LAINNYA: string[];
+  STENT: string[];
+  BALLOON: string[];
+};
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 // Daftar kata kunci distributor untuk otomatisasi label di UI (antisipasi input manual)
 const DISTRIBUTOR_KONSOLIDASI_KEYWORDS = [
@@ -172,7 +176,7 @@ export default function TindakanLaporanPemakaianModal({
         set.add("BALLOON");
     });
     return Array.from(set).sort();
-  }, [rows]);
+  }, [reportRows]);
 
   const doctorOptions = useMemo(() => {
     const set = new Set<string>();
@@ -271,14 +275,6 @@ export default function TindakanLaporanPemakaianModal({
   const paginatedRows = useMemo(() => {
     const startIndex = (currentPage - 1) * itemsPerPage;
     const end = startIndex + itemsPerPage;
-    console.log('Pagination Debug:', {
-      currentPage,
-      itemsPerPage,
-      startIndex,
-      end,
-      totalFiltered: filteredRows.length,
-      paginatedCount: filteredRows.slice(startIndex, end).length
-    });
     return filteredRows.slice(startIndex, end);
   }, [filteredRows, currentPage, itemsPerPage]);
 
@@ -316,22 +312,19 @@ export default function TindakanLaporanPemakaianModal({
     itemsPerPage,
   ]);
 
-  const parsePemakaian = useCallback((txt: string) => {
-    const lines = txt.split("\n");
-    const result: {
-      KONSOLIDASI: string[];
-      NON_KONSOLIDASI: string[];
-      ALKES_LAINNYA: string[];
-      STENT?: string[];
-      BALLOON?: string[];
-    } = {
+  const parsePemakaian = useCallback((txt: string): ParsedPemakaian => {
+    const safeTxt = typeof txt === "string" ? txt : String(txt ?? "");
+    const lines = safeTxt.split("\n");
+    const result: ParsedPemakaian = {
       KONSOLIDASI: [],
       NON_KONSOLIDASI: [],
       ALKES_LAINNYA: [],
+      STENT: [],
+      BALLOON: [],
     };
 
-    const hasBullets = txt.includes("•");
-    const hasConsolidation = txt.toUpperCase().includes("KONSOLIDASI");
+    const hasBullets = safeTxt.includes("•");
+    const hasConsolidation = safeTxt.toUpperCase().includes("KONSOLIDASI");
 
     if (!hasBullets || hasConsolidation) {
       const processedLines = new Set<number>();
@@ -429,11 +422,10 @@ export default function TindakanLaporanPemakaianModal({
         }
       });
 
-      // Backward compatibility for report templates
       result.STENT = result.KONSOLIDASI;
       result.BALLOON = result.NON_KONSOLIDASI;
 
-      return result as any;
+      return result;
     }
 
     let currentCategory:
@@ -494,16 +486,16 @@ export default function TindakanLaporanPemakaianModal({
     });
     flush();
 
-    // Backward compatibility for report templates
     result.STENT = result.KONSOLIDASI;
     result.BALLOON = result.NON_KONSOLIDASI;
 
-    return result as any;
+    return result;
   }, []);
 
-  const formatBlockText = (text: string) => {
-    if (!text.trim()) return "—";
-    return text.split("\n\n").map((block, i) => (
+  const formatBlockText = (text: string | null | undefined) => {
+    const safeText = typeof text === "string" ? text : "";
+    if (!safeText.trim()) return "—";
+    return safeText.split("\n\n").map((block, i) => (
       <div key={i} className="mb-2 last:mb-0">
         {block.split("\n").map((line, j) => {
           const upperLine = line.toUpperCase();
@@ -870,56 +862,159 @@ export default function TindakanLaporanPemakaianModal({
                     <tbody>
                       {paginatedRows.map((row, idx) => {
                         const globalIdx = (currentPage - 1) * itemsPerPage + idx + 1;
-                        const pemakaian = parsePemakaian(row.pemakaian || "");
+                        const rawPemakaian = String(row.pemakaian ?? "");
+                        let finalPemakaian = rawPemakaian;
+                        const upperPemakaian = rawPemakaian.toUpperCase();
+
+                        const hasKonsolidasi =
+                          upperPemakaian.includes("[KONSOLIDASI]");
+                        const hasNonKonsolidasi =
+                          upperPemakaian.includes("[NON KONSOLIDASI]") ||
+                          upperPemakaian.includes("NON KONSOLIDASI");
+
+                        const matchKonsolidasi =
+                          DISTRIBUTOR_KONSOLIDASI_KEYWORDS.find((k) =>
+                            upperPemakaian.includes(k),
+                          );
+                        const matchNonKonsolidasi =
+                          DISTRIBUTOR_NON_KONSOLIDASI_KEYWORDS.find((k) =>
+                            upperPemakaian.includes(k),
+                          );
+
+                        // Koreksi label konsolidasi/non-konsolidasi bila keyword distributor bertentangan dengan tag manual
+                        if (matchKonsolidasi) {
+                          if (hasNonKonsolidasi) {
+                            finalPemakaian = rawPemakaian
+                              .replace(/\[NON KONSOLIDASI\]/gi, "[KONSOLIDASI]")
+                              .replace(/NON KONSOLIDASI/gi, "[KONSOLIDASI]");
+                          } else if (!hasKonsolidasi) {
+                            finalPemakaian = rawPemakaian.replace(
+                              new RegExp(escapeRegExp(matchKonsolidasi), "gi"),
+                              (m) => `${m} [KONSOLIDASI]`,
+                            );
+                          }
+                        } else if (matchNonKonsolidasi) {
+                          if (hasKonsolidasi) {
+                            finalPemakaian = rawPemakaian.replace(
+                              /\[KONSOLIDASI\]/gi,
+                              "\nNON KONSOLIDASI",
+                            );
+                          } else if (!hasNonKonsolidasi) {
+                            finalPemakaian = rawPemakaian.replace(
+                              new RegExp(escapeRegExp(matchNonKonsolidasi), "gi"),
+                              (m) => `${m}\nNON KONSOLIDASI`,
+                            );
+                          }
+                        }
+
+                        const parsed = parsePemakaian(finalPemakaian);
+                        const rawRow = row as unknown as Record<string, unknown>;
+                        const diagnosa = String(row.diagnosa || "").trim();
+
+                        const jp = String(
+                          row.pembiayaan || rawRow.jenis_pembiayaan || "",
+                        ).trim();
+                        const kls = String(
+                          row.kelas || rawRow.kelas_perawatan || "",
+                        ).trim();
+                        let displayBayar = String(
+                          row.kelas_pembiayaan || "",
+                        ).trim();
+
+                        if (!displayBayar) {
+                          if (jp && kls) displayBayar = `${jp} - ${kls}`;
+                          else displayBayar = jp || kls || "";
+                        }
+
+                        const statusRaw = String(row.status || "").trim();
+                        const status =
+                          statusRaw.toUpperCase() === "MENUNGGU" || !statusRaw
+                            ? displayBayar || "—"
+                            : displayBayar || statusRaw || "—";
+
+                        const timeOut = String(
+                          row.fast_track_time_out || "",
+                        ).trim();
+                        const tindakanNama = String(
+                          row.tindakan || "",
+                        ).toUpperCase();
+                        let kasus = "—";
+                        if (timeOut) {
+                          const hour = parseInt(timeOut.split(":")[0], 10);
+                          if (!Number.isNaN(hour)) {
+                            const isOfficeHours = hour >= 7 && hour < 15;
+                            kasus = isOfficeHours ? "ELEKTIF" : "CITO";
+                          }
+                        } else if (tindakanNama.includes("PPCI")) {
+                          kasus = "CITO";
+                        }
+
+                        const namaPasien = normalizeNamaPasien(
+                          displayNamaPasien(rawRow),
+                        );
+                        const rmPasien = displayRm(rawRow);
 
                         return (
                           <tr
                             key={row.id ? String(row.id) : idx}
                             className={cn(
                               "hover:bg-slate-50 border-slate-200",
-                              onOpenDetail && "cursor-pointer"
+                              onOpenDetail && "cursor-pointer",
                             )}
-                            onClick={() => onOpenDetail?.(row, "biaya")}
+                            onClick={() => onOpenDetail?.(row, "klinis")}
                           >
-                            <td className="border border-slate-300 px-1 py-1 text-slate-800 tabular-nums bg-white">
+                            <td className="border border-slate-300 px-1 py-1 align-top text-center text-slate-800 tabular-nums bg-white">
                               {globalIdx}
                             </td>
-                            <td className="border border-slate-300 px-1 py-1 text-slate-500 font-semibold bg-white">
+                            <td className="border border-slate-300 px-1 py-1 align-top text-slate-500 font-semibold bg-white">
                               {row.tanggal ? tanggalBarisKeYmdWib(row.tanggal) : "—"}
                             </td>
-                            <td className="border border-slate-300 px-1 py-1 bg-white">
-                              <div className="font-bold text-amber-750">
-                                {displayNamaPasien(row as any)}
+                            <td className="border border-slate-300 px-1 py-1 align-top bg-white">
+                              <div className="font-bold text-amber-800 leading-tight">
+                                {namaPasien}
                               </div>
                               <div className="text-[8px] text-slate-500 tabular-nums">
-                                RM: {displayRm(row as any)}
+                                RM: {rmPasien}
                               </div>
                             </td>
-                            <td className="border border-slate-300 px-1 py-1 text-slate-850 truncate font-semibold bg-white" title={row.diagnosa || ""}>
-                              {row.diagnosa || "—"}
+                            <td
+                              className="border border-slate-300 px-1 py-1 align-top text-slate-800 truncate font-semibold bg-white"
+                              title={diagnosa}
+                            >
+                              {diagnosa || "—"}
                             </td>
-                            <td className="border border-slate-300 px-1 py-1 bg-white">
-                              <span className="rounded bg-slate-100 px-1 py-0.5 font-bold text-slate-700">
-                                {row.kelas_pembiayaan || row.pembiayaan || "—"}
+                            <td className="border border-slate-300 px-1 py-1 align-top bg-white break-words">
+                              <span className="inline-block rounded bg-slate-100 px-1 py-0.5 font-bold text-slate-700">
+                                {status}
                               </span>
                             </td>
-                            <td className="border border-slate-300 px-1 py-1 text-slate-800 font-bold uppercase truncate bg-white" title={row.tindakan || ""}>
-                              {row.tindakan || "—"}
+                            <td
+                              className="border border-slate-300 px-1 py-1 align-top text-slate-800 font-bold uppercase truncate bg-white"
+                              title={row.tindakan || ""}
+                            >
+                              {kasus}
                             </td>
-                            <td className="border border-slate-300 px-1 py-1 text-slate-800 font-semibold truncate bg-white" title={row.dokter || ""}>
+                            <td
+                              className="border border-slate-300 px-1 py-1 align-top text-slate-800 font-semibold truncate bg-white"
+                              title={row.dokter || ""}
+                            >
                               {row.dokter || "—"}
                             </td>
-                            <td className="border border-slate-300 px-1 py-1 text-slate-800 font-medium leading-relaxed bg-white">
-                              {formatBlockText(pemakaian.konsolidasiText)}
+                            <td className="border border-slate-300 px-1 py-1 align-top whitespace-pre-wrap text-slate-800 font-medium leading-relaxed bg-white text-[8px]">
+                              {formatBlockText(parsed.KONSOLIDASI.join("\n\n"))}
                             </td>
-                            <td className="border border-slate-300 px-1 py-1 italic text-slate-500 leading-snug bg-white">
-                              {(row as any).alasan_alkes_konsolidasi || "—"}
+                            <td className="border border-slate-300 px-1 py-1 align-top italic text-slate-600 leading-snug bg-white">
+                              {parsed.KONSOLIDASI.length > 0
+                                ? "STOK TERSEDIA"
+                                : "—"}
                             </td>
-                            <td className="border border-slate-300 px-1 py-1 text-slate-800 font-medium leading-relaxed bg-white">
-                              {formatBlockText(pemakaian.nonKonsolidasiText)}
+                            <td className="border border-slate-300 px-1 py-1 align-top whitespace-pre-wrap text-slate-800 font-medium leading-relaxed bg-white text-[8px]">
+                              {formatBlockText(parsed.NON_KONSOLIDASI.join("\n\n"))}
                             </td>
-                            <td className="border border-slate-300 px-1 py-1 italic text-slate-500 leading-snug bg-white">
-                              {(row as any).alasan_alkes_non_konsolidasi || "—"}
+                            <td className="border border-slate-300 px-1 py-1 align-top italic text-slate-600 leading-snug bg-white">
+                              {parsed.NON_KONSOLIDASI.length > 0
+                                ? "Tidak ada ukuran yang lain"
+                                : "—"}
                             </td>
                           </tr>
                         );
@@ -959,13 +1054,13 @@ export default function TindakanLaporanPemakaianModal({
                           setItemsPerPage(Number(e.target.value));
                           setCurrentPage(1);
                         }}
-                        className="bg-transparent text-[9px] font-bold text-slate-700 dark:text-white focus:outline-none cursor-pointer"
+                        className="bg-transparent text-[9px] font-bold text-slate-700 focus:outline-none cursor-pointer"
                       >
                         {[10, 25, 50, 100, 250].map((v) => (
                           <option
                             key={v}
                             value={v}
-                            className="bg-white dark:bg-black"
+                            className="bg-white text-slate-900"
                           >
                             {v}
                           </option>
@@ -978,7 +1073,7 @@ export default function TindakanLaporanPemakaianModal({
                     <button
                       onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                       disabled={currentPage === 1}
-                      className="flex h-5 w-5 items-center justify-center rounded border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-40 dark:border-white/20 dark:bg-black dark:text-white dark:hover:bg-white/10"
+                      className="flex h-5 w-5 items-center justify-center rounded border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-40"
                     >
                       <ChevronLeft size={12} />
                     </button>
@@ -1004,7 +1099,7 @@ export default function TindakanLaporanPemakaianModal({
                               "flex h-5 min-w-[20px] items-center justify-center rounded border text-[9px] font-bold transition-colors",
                               currentPage === pageNum
                                 ? "border-amber-500 bg-amber-500 text-white"
-                                : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/20 dark:bg-black dark:text-white dark:hover:bg-white/10",
+                                : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50",
                             )}
                           >
                             {pageNum}
@@ -1018,7 +1113,7 @@ export default function TindakanLaporanPemakaianModal({
                         setCurrentPage((p) => Math.min(totalPages, p + 1))
                       }
                       disabled={currentPage === totalPages}
-                      className="flex h-5 w-5 items-center justify-center rounded border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-40 dark:border-white/20 dark:bg-black dark:text-white dark:hover:bg-white/10"
+                      className="flex h-5 w-5 items-center justify-center rounded border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-40"
                     >
                       <ChevronRight size={12} />
                     </button>

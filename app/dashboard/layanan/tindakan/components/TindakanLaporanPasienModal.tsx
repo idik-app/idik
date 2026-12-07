@@ -8,7 +8,7 @@ import type { PasienOption } from "@/components/ui/pasien-combobox";
 import { cn } from "@/lib/utils";
 import { UI_LAYERS, Z_INDEX_VALUES } from "@/lib/ui/layers";
 import type { TindakanJoinResult } from "../bridge/mapping.types";
-import type { WireframeTabId } from "../bridge/wireframeDrawerTabs";
+import { FIELD_LABELS, type WireframeTabId } from "../bridge/wireframeDrawerTabs";
 import ReportExportActionBar from "./ReportExportActionBar";
 import {
   buildPasienReportLookup,
@@ -56,7 +56,7 @@ const COLUMN_CATEGORIES = [
       { key: "cek_heparin", label: "Heparin" },
       { key: "cek_lain", label: "Lain" },
       { key: "log_barang_klinis", label: "Log barang / obat" },
-      { key: "status", label: "Status" },
+      { key: "status", label: "Status Tindakan" },
     ]
   },
   {
@@ -74,15 +74,15 @@ const COLUMN_CATEGORIES = [
   {
     name: "Klinis & Fast-Track",
     columns: [
-      { key: "diagnosa", label: "Diagnosa Klinis" },
+      { key: "diagnosa", label: "Diagnosa Klinis (Awal)" },
       { key: "faktor_risiko", label: "Faktor Risiko" },
       { key: "severity_level", label: "Severity Level" },
       { key: "hasil_lab_ppm", label: "Hasil Lab PPM" },
-      { key: "total_kontras", label: "Total Kontras" },
-      { key: "pci_report_link", label: "PCI Report Link" },
+      { key: "total_kontras", label: "Kontras Total (ml)" },
+      { key: "pci_report_link", label: "Link Laporan (Google Docs)" },
       { key: "is_fast_track", label: "Status Fast-Track" },
-      { key: "pasien_datang_igd", label: "Waktu Pasien Tiba IGD" },
-      { key: "door_to_balloon", label: "Waktu Door-to-Balloon" },
+      { key: "pasien_datang_igd", label: "Waktu Pasien Tiba di IGD" },
+      { key: "door_to_balloon", label: "Waktu Door-to-Balloon (Cathlab)" },
       { key: "total_waktu_fast_track", label: "Total Waktu Fast-Track" },
       { key: "fast_track_sign_in", label: "Sign In Fast-Track" },
       { key: "fast_track_time_out", label: "Time Out Fast-Track" },
@@ -117,7 +117,7 @@ const COLUMN_CATEGORIES = [
     name: "CSSD (Sterilisasi & Berkas)",
     columns: [
       { key: "berkas_laporan", label: "Berkas Laporan" },
-      { key: "operan_ranap", label: "Operan Ranap" },
+      { key: "operan_ranap", label: "Operan dengan Ranap" },
       { key: "asmed", label: "Asmed" },
       { key: "sjp", label: "SJP" },
     ]
@@ -131,7 +131,7 @@ const COLUMN_CATEGORIES = [
       { key: "consumable", label: "Consumable" },
       { key: "total", label: "Perolehan BPJS" },
       { key: "krs", label: "Total KRS" },
-      { key: "selisih", label: "Selisih Biaya" },
+      { key: "selisih", label: "Selisih (Perolehan BPJS − Total KRS)" },
       { key: "billing_simrs", label: "Billing SIMRS" },
       { key: "resume_erm", label: "Resume e-RM" },
     ]
@@ -380,11 +380,31 @@ function ColumnsDropdown({
   };
 
   const filteredCategories = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    const EXTRA_ALIASES: Record<string, string> = {
+      tanggal: "tanggal tindakan",
+      dose: "air kerma dose",
+      status: "status tindakan",
+      total_kontras: "total kontras",
+      pci_report_link: "pci report link",
+      operan_ranap: "operan ranap",
+      selisih: "selisih biaya",
+    };
+
     return COLUMN_CATEGORIES.map((cat) => {
-      const filteredCols = cat.columns.filter((col) =>
-        col.label.toLowerCase().includes(search.toLowerCase()) ||
-        col.key.toLowerCase().includes(search.toLowerCase())
-      );
+      const filteredCols = cat.columns.filter((col) => {
+        if (tokens.length === 0) return true;
+        const haystack = [
+          col.label,
+          col.key,
+          FIELD_LABELS[col.key] ?? "",
+          EXTRA_ALIASES[col.key] ?? "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        return tokens.every((t) => haystack.includes(t));
+      });
       return {
         ...cat,
         columns: filteredCols,

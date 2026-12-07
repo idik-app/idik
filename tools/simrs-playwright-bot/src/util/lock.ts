@@ -4,6 +4,37 @@ import { config, ensureDirs } from "../config.js";
 
 const LOCK_PATH = () => path.join(config.checkpointDir, "bot.lock");
 
+export type LockInfo = {
+  locked: boolean;
+  owner?: string;
+  pid?: number;
+  at?: number;
+  ageMs?: number;
+};
+
+export function getLockInfo(): LockInfo {
+  const p = LOCK_PATH();
+  if (!fs.existsSync(p)) return { locked: false };
+  try {
+    const j = JSON.parse(fs.readFileSync(p, "utf8")) as {
+      owner?: string;
+      pid?: number;
+      at?: number;
+    };
+    const ageMs = Date.now() - (j.at ?? 0);
+    if (ageMs >= 30 * 60_000) return { locked: false };
+    return {
+      locked: true,
+      owner: j.owner,
+      pid: j.pid,
+      at: j.at,
+      ageMs,
+    };
+  } catch {
+    return { locked: true };
+  }
+}
+
 export function acquireLock(owner: string): () => void {
   ensureDirs();
   const p = LOCK_PATH();

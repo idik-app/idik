@@ -8,6 +8,11 @@ function arg(name: string): string | undefined {
 }
 
 const write = process.argv.includes("--write");
-const limit = arg("--limit") ? Number(arg("--limit")) : 20;
+const limitRaw = arg("--limit");
+const limit = limitRaw !== undefined ? Number(limitRaw) : 0;
+const offsetRaw = arg("--offset");
+const offset = offsetRaw !== undefined ? Number(offsetRaw) : 0;
+const concRaw = arg("--concurrency");
+const concurrency = concRaw !== undefined ? Number(concRaw) : 5;
 
-await runFillEmpty({ dryRun: !write, limit });
+await runFillEmpty({ dryRun: !write, limit, offset, concurrency });

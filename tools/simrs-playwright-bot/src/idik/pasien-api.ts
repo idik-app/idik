@@ -108,12 +108,76 @@ export async function updatePasien(
   return { ...result, ms };
 }
 
+export async function listPasien(
+  session: IdikSession,
+  limit = 5000,
+): Promise<Record<string, unknown>[]> {
+  const res = await idikFetch(
+    session,
+    `/api/pasien?limit=${encodeURIComponent(String(limit))}&force=1`,
+  );
+  const json = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    data?: Record<string, unknown>[];
+  };
+  if (!res.ok || !json.ok || !Array.isArray(json.data)) return [];
+  return json.data;
+}
+
+export async function patchPasien(
+  session: IdikSession,
+  id: string,
+  patch: Record<string, unknown>,
+  retries = 3,
+): Promise<{ ok: boolean; error?: string }> {
+  let lastError = "unknown error";
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const res = await idikFetch(
+        session,
+        `/api/pasien/${encodeURIComponent(id)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+          signal: AbortSignal.timeout(25_000),
+        },
+      );
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: unknown;
+        message?: string;
+      };
+      if (res.ok && json.ok !== false) {
+        return { ok: true };
+      }
+      lastError =
+        typeof json.error === "string"
+          ? json.error
+          : json.message ||
+            (json.error ? JSON.stringify(json.error) : `HTTP ${res.status}`);
+      // Jangan retry 4xx validasi
+      if (res.status >= 400 && res.status < 500) {
+        return { ok: false, error: lastError };
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+    if (attempt < retries) {
+      await new Promise((r) => setTimeout(r, 800 * attempt));
+    }
+  }
+  return { ok: false, error: lastError };
+}
+
 export async function listTindakan(
   session: IdikSession,
   search = "",
+  limit = 10000,
 ): Promise<Record<string, unknown>[]> {
-  const q = search ? `?search=${encodeURIComponent(search)}` : "";
-  const res = await idikFetch(session, `/api/tindakan${q}`);
+  const params = new URLSearchParams();
+  params.set("limit", String(limit));
+  if (search) params.set("search", search);
+  const res = await idikFetch(session, `/api/tindakan?${params.toString()}`);
   const json = (await res.json().catch(() => ({}))) as {
     ok?: boolean;
     data?: Record<string, unknown>[];
@@ -126,17 +190,41 @@ export async function patchTindakan(
   session: IdikSession,
   id: string,
   patch: Record<string, unknown>,
+  retries = 3,
 ): Promise<{ ok: boolean; error?: string }> {
-  const res = await idikFetch(session, `/api/tindakan/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    body: JSON.stringify(patch),
-  });
-  const json = (await res.json().catch(() => ({}))) as {
-    ok?: boolean;
-    message?: string;
-  };
-  if (!res.ok || json.ok === false) {
-    return { ok: false, error: json.message || `HTTP ${res.status}` };
+  let lastError = "unknown error";
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const res = await idikFetch(
+        session,
+        `/api/tindakan/${encodeURIComponent(id)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+          signal: AbortSignal.timeout(25_000),
+        },
+      );
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        message?: string;
+        error?: unknown;
+      };
+      if (res.ok && json.ok !== false) {
+        return { ok: true };
+      }
+      lastError =
+        typeof json.error === "string"
+          ? json.error
+          : json.message || `HTTP ${res.status}`;
+      if (res.status >= 400 && res.status < 500) {
+        return { ok: false, error: lastError };
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+    if (attempt < retries) {
+      await new Promise((r) => setTimeout(r, 800 * attempt));
+    }
   }
-  return { ok: true };
+  return { ok: false, error: lastError };
 }

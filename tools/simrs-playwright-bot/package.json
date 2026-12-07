@@ -14,6 +14,8 @@
     "start": "tsx scripts/lihat-rekam-medis.ts",
     "agent": "tsx scripts/agent.ts",
     "fill-empty": "tsx scripts/fill-empty.ts",
+    "fill-kelas": "tsx scripts/fill-kelas-pembiayaan.ts",
+    "ui": "tsx scripts/ui.ts",
     "preflight": "tsx scripts/preflight.ts",
     "playwright:install": "playwright install chromium"
   },

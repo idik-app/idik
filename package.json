@@ -31,6 +31,8 @@
     "bot:simrs:explore-erm": "npm --prefix tools/simrs-playwright-bot run explore-erm --",
     "bot:simrs:agent": "npm --prefix tools/simrs-playwright-bot run agent --",
     "bot:simrs:fill-empty": "npm --prefix tools/simrs-playwright-bot run fill-empty --",
+    "bot:simrs:fill-kelas": "npm --prefix tools/simrs-playwright-bot run fill-kelas --",
+    "bot:simrs:ui": "npm --prefix tools/simrs-playwright-bot run ui --",
     "bot:simrs:login-idik": "npm --prefix tools/simrs-playwright-bot run login-idik",
     "bot:simrs:login-simrs": "npm --prefix tools/simrs-playwright-bot run login-simrs"
   },

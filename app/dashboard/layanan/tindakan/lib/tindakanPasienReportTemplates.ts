@@ -2,7 +2,17 @@ import { saveAs } from "file-saver";
 import * as XLSX from "xlsx";
 import type { TindakanJoinResult } from "../bridge/mapping.types";
 import { wrapReportHtmlDocument } from "./tindakanReportTemplates";
-import { displayNamaPasien, displayRm } from "./displayTindakanRow";
+import {
+  displayNamaPasien,
+  displayRm,
+  formatJenisKelaminDisplay,
+  normalizeJenisKelamin,
+} from "./displayTindakanRow";
+import {
+  fluoroSecondsFromApiValue,
+  formatFluoroSecondsToHms,
+} from "@/lib/tindakan/fluoroTimeFormat";
+import { formatWaktuDisplay } from "@/lib/tindakan/waktuRangeFormat";
 import {
   formatCekObatReportCell,
   formatLogBarangReportCell,
@@ -110,11 +120,13 @@ export const ALL_COLUMNS_MAP: Record<string, string> = {
   asisten: "Asisten",
   sirkuler: "Sirkuler",
   logger: "Logger",
-  tindakan: "Tindakan / Prosedur",
-  kategori: "Kategori Tindakan",
-  temuan_pembuluh: "Temuan Pembuluh",
-  kesimpulan_laporan: "Kesimpulan Laporan",
-  plan_medis: "Plan Medis",
+  tindakan: "Prosedur Utama (Detail)",
+  tanggal_tindakan: "Tanggal Tindakan",
+  kategori: "Kelompok Kasus (Grup)",
+  target_lesion: "Target Lesion",
+  temuan_pembuluh: "Detail Anatomi (LM, LAD, RCA, dll)",
+  kesimpulan_laporan: "Hasil Akhir (Temuan Medis)",
+  plan_medis: "Rencana Lanjutan (Plan)",
   cek_ntg_cedocard: "NTG / Cedocard",
   cek_heparin: "Heparin",
   cek_lain: "Lain",
@@ -133,8 +145,9 @@ export const ALL_COLUMNS_MAP: Record<string, string> = {
   fast_track_time_out: "Time Out Fast-Track",
   fast_track_sign_out: "Sign Out Fast-Track",
   fluoro_time: "Fluoro Time",
-  dose: "Dose (Air Kerma)",
-  dap_dose: "DAP Dose",
+  dose: "Air Kerma (mGy)",
+  air_kerma: "Air Kerma (mGy)",
+  dap_dose: "DAP (mGy·cm)",
   kv: "kV",
   ma: "mA",
   accession_no: "Accession No",
@@ -173,8 +186,8 @@ export const ALL_COLUMNS_MAP: Record<string, string> = {
   id: "ID Tindakan (DB)",
   pasien_id: "ID Pasien (DB)",
   sheet_id: "ID Upload Sheet",
-  waktu: "Detail Jam Tindakan",
-  no: "No. Urutan Dokumen",
+  waktu: "Waktu",
+  no: "No. Urut",
   keterangan: "Keterangan",
 };
 
@@ -209,15 +222,16 @@ function formatRupiahKrs(val: unknown): string {
 export function formatPasienReportCell(row: TindakanJoinResult, key: string): string {
   switch (key) {
     case "tanggal":
+    case "tanggal_tindakan":
       return row.tanggal || "—";
     case "waktu":
-      return row.waktu || "—";
+      return formatWaktuDisplay(row.waktu) || "—";
     case "no_rm":
       return displayRm(row as any) || "—";
     case "nama_pasien":
       return displayNamaPasien(row as any) || "—";
     case "jenis_kelamin":
-      return row.jenis_kelamin || "—";
+      return formatJenisKelaminDisplay(normalizeJenisKelamin(row.jenis_kelamin)) || "—";
     case "tgl_lahir":
       return row.tgl_lahir || (row as any).tanggal_lahir || "—";
     case "umur": {
@@ -289,6 +303,8 @@ export function formatPasienReportCell(row: TindakanJoinResult, key: string): st
       return row.tindakan || "—";
     case "kategori":
       return row.kategori || "—";
+    case "target_lesion":
+      return row.target_lesion || "—";
     case "temuan_pembuluh":
       return row.temuan_pembuluh || "—";
     case "kesimpulan_laporan":
@@ -344,12 +360,24 @@ export function formatPasienReportCell(row: TindakanJoinResult, key: string): st
       return row.fast_track_time_out || "—";
     case "fast_track_sign_out":
       return row.fast_track_sign_out || "—";
-    case "fluoro_time":
-      return row.fluoro_time != null ? `${row.fluoro_time} m` : "—";
+    case "fluoro_time": {
+      const sec = fluoroSecondsFromApiValue(row.fluoro_time);
+      if (sec != null) return formatFluoroSecondsToHms(sec) || "—";
+      return row.fluoro_time != null ? String(row.fluoro_time) : "—";
+    }
     case "dose":
-      return row.dose != null ? `${row.dose} mGy` : "—";
-    case "dap_dose":
-      return row.dap_dose != null ? `${row.dap_dose} mGy·cm²` : "—";
+    case "air_kerma": {
+      const doseVal = row.dose ?? (row as any).air_kerma;
+      return doseVal != null && String(doseVal).trim() !== ""
+        ? `${doseVal} mGy`
+        : "—";
+    }
+    case "dap_dose": {
+      const dapVal = row.dap_dose ?? row.dap_gy_cm2;
+      return dapVal != null && String(dapVal).trim() !== ""
+        ? `${dapVal} mGy·cm`
+        : "—";
+    }
     case "dap_gy_cm2":
       return row.dap_gy_cm2 != null ? `${row.dap_gy_cm2} Gy·cm²` : "—";
     case "kv":
@@ -362,16 +390,24 @@ export function formatPasienReportCell(row: TindakanJoinResult, key: string): st
       return row.pembiayaan || "—";
     case "kelas_pembiayaan":
       return row.kelas_pembiayaan || "—";
-    case "tarif_tindakan":
-      return row.tarif_tindakan != null ? formatRupiah(row.tarif_tindakan) : "—";
-    case "consumable":
-      return row.consumable != null ? formatRupiah(row.consumable) : "—";
-    case "total":
-      return row.total != null ? formatRupiah(row.total) : "—";
+    case "tarif_tindakan": {
+      const n = parseNumericValue(row.tarif_tindakan);
+      return n != null ? formatRupiah(n) : "—";
+    }
+    case "consumable": {
+      const n = parseNumericValue(row.consumable);
+      return n != null ? formatRupiah(n) : "—";
+    }
+    case "total": {
+      const n = parseNumericValue(row.total);
+      return n != null ? formatRupiah(n) : "—";
+    }
     case "krs":
       return formatRupiahKrs(row.krs);
-    case "selisih":
-      return row.selisih != null ? formatRupiah(row.selisih) : "—";
+    case "selisih": {
+      const n = parseNumericValue(row.selisih);
+      return n != null ? formatRupiah(n) : "—";
+    }
     case "pemakaian":
       return row.pemakaian || "—";
     case "pemakaian_konsolidasi":

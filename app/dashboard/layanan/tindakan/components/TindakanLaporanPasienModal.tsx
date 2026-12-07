@@ -46,11 +46,12 @@ const COLUMN_CATEGORIES = [
     columns: [
       { key: "ruangan", label: "Ruangan" },
       { key: "cath", label: "Cathlab Slot" },
-      { key: "tindakan", label: "Tindakan / Prosedur" },
-      { key: "kategori", label: "Kategori Tindakan" },
-      { key: "temuan_pembuluh", label: "Temuan Pembuluh" },
-      { key: "kesimpulan_laporan", label: "Kesimpulan Laporan" },
-      { key: "plan_medis", label: "Plan Medis" },
+      { key: "tindakan", label: "Prosedur Utama (Detail)" },
+      { key: "kategori", label: "Kelompok Kasus (Grup)" },
+      { key: "target_lesion", label: "Target Lesion" },
+      { key: "temuan_pembuluh", label: "Detail Anatomi (LM, LAD, RCA, dll)" },
+      { key: "kesimpulan_laporan", label: "Hasil Akhir (Temuan Medis)" },
+      { key: "plan_medis", label: "Rencana Lanjutan (Plan)" },
       { key: "cek_ntg_cedocard", label: "NTG / Cedocard" },
       { key: "cek_heparin", label: "Heparin" },
       { key: "cek_lain", label: "Lain" },
@@ -92,10 +93,11 @@ const COLUMN_CATEGORIES = [
     name: "Radiologi",
     columns: [
       { key: "fluoro_time", label: "Fluoro Time" },
-      { key: "dose", label: "Dose (Air Kerma)" },
-      { key: "dap_dose", label: "DAP Dose" },
+      { key: "dose", label: "Air Kerma (mGy)" },
+      { key: "dap_dose", label: "DAP (mGy·cm)" },
       { key: "kv", label: "kV" },
       { key: "ma", label: "mA" },
+      { key: "waktu", label: "Waktu" },
       { key: "accession_no", label: "Accession No" },
     ]
   },
@@ -140,8 +142,7 @@ const COLUMN_CATEGORIES = [
       { key: "id", label: "ID Tindakan (DB)" },
       { key: "pasien_id", label: "ID Pasien (DB)" },
       { key: "sheet_id", label: "ID Upload Sheet" },
-      { key: "waktu", label: "Detail Jam Tindakan" },
-      { key: "no", label: "No. Urutan Dokumen" },
+      { key: "no", label: "No. Urut" },
       { key: "created_at", label: "Tanggal Dibuat" },
       { key: "updated_at", label: "Tanggal Diperbarui" },
       { key: "inserted_at", label: "Waktu Input Sistem" },
@@ -327,13 +328,13 @@ function mergeVisibleColumnsWithCatalog(
 
 const REPORT_PRESET_MAP = [
   { id: "default", label: "Ringkas", cols: ["tanggal", "no_rm", "nama_pasien", "dokter", "tindakan", "pembiayaan", "status"] },
-  { id: "klinis", label: "Klinis", cols: ["tanggal", "no_rm", "nama_pasien", "dokter", "tindakan", "diagnosa", "severity_level", "temuan_pembuluh", "kesimpulan_laporan", "plan_medis", "cek_ntg_cedocard", "cek_heparin", "cek_lain", "status"] },
+  { id: "klinis", label: "Klinis", cols: ["tanggal", "no_rm", "nama_pasien", "dokter", "tindakan", "diagnosa", "severity_level", "target_lesion", "temuan_pembuluh", "kesimpulan_laporan", "plan_medis", "cek_ntg_cedocard", "cek_heparin", "cek_lain", "status"] },
   { id: "fast_track", label: "Fast-Track", cols: ["tanggal", "no_rm", "nama_pasien", "dokter", "tindakan", "diagnosa", "is_fast_track", "pasien_datang_igd", "door_to_balloon", "total_waktu_fast_track", "fast_track_sign_in", "fast_track_time_out", "fast_track_sign_out", "status"] },
   { id: "tim_medis", label: "Tim Medis", cols: ["tanggal", "no_rm", "nama_pasien", "tindakan", "ruangan", "cath", "dokter", "dokter_anestesi", "ppds", "asisten", "sirkuler", "logger", "pj_laporan"] },
   { id: "demografi", label: "Demografi", cols: ["tanggal", "no_rm", "nama_pasien", "jenis_kelamin", "tgl_lahir", "umur", "alamat", "no_telp", "rs_perujuk", "ruangan"] },
   { id: "logistik", label: "Logistik Alkes", cols: ["tanggal", "no_rm", "nama_pasien", "dokter", "tindakan", "pemakaian", "pemakaian_stent", "pemakaian_balloon", "pemakaian_konsolidasi", "pemakaian_non_konsolidasi", "pemakaian_lainnya", "consumable_kelengkapan"] },
   { id: "keuangan", label: "Keuangan", cols: ["tanggal", "no_rm", "nama_pasien", "dokter", "tindakan", "pembiayaan", "kelas_pembiayaan", "tarif_tindakan", "consumable", "total", "krs", "selisih", "billing_simrs", "resume_erm"] },
-  { id: "radiologi", label: "Radiologi", cols: ["tanggal", "no_rm", "nama_pasien", "dokter", "tindakan", "total_kontras", "fluoro_time", "dose", "dap_dose", "kv", "ma", "accession_no"] },
+  { id: "radiologi", label: "Radiologi", cols: ["tanggal", "no_rm", "nama_pasien", "dokter", "tindakan", "total_kontras", "fluoro_time", "dose", "dap_dose", "kv", "ma", "waktu", "accession_no"] },
   { id: "kelengkapan", label: "Kelengkapan Berkas", cols: ["tanggal", "no_rm", "nama_pasien", "dokter", "tindakan", "berkas_laporan", "operan_ranap", "asmed", "sjp", "resume_erm", "consumable_kelengkapan", "pj_laporan"] },
   { id: "semua", label: "Semua Kolom", cols: COLUMN_CATEGORIES.flatMap((c) => c.name.startsWith("Sistem") ? [] : c.columns.map((col) => col.key)) },
 ];
@@ -568,9 +569,6 @@ function getTabIdForColumnKey(key: string): WireframeTabId {
     case "tindakan":
     case "kategori":
     case "status":
-    case "temuan_pembuluh":
-    case "kesimpulan_laporan":
-    case "plan_medis":
     case "cek_ntg_cedocard":
     case "cek_heparin":
     case "cek_lain":
@@ -587,14 +585,15 @@ function getTabIdForColumnKey(key: string): WireframeTabId {
     case "asisten":
     case "sirkuler":
     case "logger":
-    case "pj_laporan":
       return "tim";
 
     case "fluoro_time":
     case "dose":
+    case "air_kerma":
     case "dap_dose":
     case "kv":
     case "ma":
+    case "waktu":
     case "accession_no":
     case "total_kontras":
       return "radiologi";
@@ -604,6 +603,10 @@ function getTabIdForColumnKey(key: string): WireframeTabId {
     case "faktor_risiko":
     case "severity_level":
     case "hasil_lab_ppm":
+    case "target_lesion":
+    case "temuan_pembuluh":
+    case "kesimpulan_laporan":
+    case "plan_medis":
       return "klinis";
 
     case "pembiayaan":
@@ -619,7 +622,6 @@ function getTabIdForColumnKey(key: string): WireframeTabId {
     case "pemakaian_stent":
     case "pemakaian_balloon":
     case "pemakaian_lainnya":
-    case "billing_simrs":
       return "biaya";
 
     case "berkas_laporan":
@@ -628,6 +630,8 @@ function getTabIdForColumnKey(key: string): WireframeTabId {
     case "sjp":
     case "resume_erm":
     case "consumable_kelengkapan":
+    case "billing_simrs":
+    case "pj_laporan":
       return "kelengkapan";
 
     default:

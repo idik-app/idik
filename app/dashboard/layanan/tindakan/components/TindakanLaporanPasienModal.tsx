@@ -545,7 +545,49 @@ function ColumnsDropdown({
   );
 }
 
-function getCurrentMonthRangeWib(): { from: string; to: string } {
+const MONTH_OPTIONS_ID = [
+  { value: 1, label: "Januari" },
+  { value: 2, label: "Februari" },
+  { value: 3, label: "Maret" },
+  { value: 4, label: "April" },
+  { value: 5, label: "Mei" },
+  { value: 6, label: "Juni" },
+  { value: 7, label: "Juli" },
+  { value: 8, label: "Agustus" },
+  { value: 9, label: "September" },
+  { value: 10, label: "Oktober" },
+  { value: 11, label: "November" },
+  { value: 12, label: "Desember" },
+] as const;
+
+type PeriodMode = "tanggal" | "bulan" | "tahun";
+
+function getMonthRange(year: number, month: number): { from: string; to: string } {
+  const m = String(month).padStart(2, "0");
+  const lastDay = new Date(year, month, 0).getDate();
+  return {
+    from: `${year}-${m}-01`,
+    to: `${year}-${m}-${String(lastDay).padStart(2, "0")}`,
+  };
+}
+
+function getYearRange(year: number): { from: string; to: string } {
+  return {
+    from: `${year}-01-01`,
+    to: `${year}-12-31`,
+  };
+}
+
+function parseYearMonthFromYmd(ymd: string): { year: number; month: number } | null {
+  const match = ymd.match(/^(\d{4})-(\d{2})-/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (!Number.isFinite(year) || month < 1 || month > 12) return null;
+  return { year, month };
+}
+
+function getCurrentMonthRangeWib(): { from: string; to: string; year: number; month: number } {
   const now = new Date();
   const formatter = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
@@ -553,14 +595,14 @@ function getCurrentMonthRangeWib(): { from: string; to: string } {
     month: "2-digit",
   });
   const parts = formatter.formatToParts(now);
-  const y = parts.find((p) => p.type === "year")?.value;
-  const m = parts.find((p) => p.type === "month")?.value;
-  if (!y || !m) return { from: "", to: "" };
-  const lastDay = new Date(parseInt(y), parseInt(m), 0).getDate();
-  return {
-    from: `${y}-${m}-01`,
-    to: `${y}-${m}-${String(lastDay).padStart(2, "0")}`,
-  };
+  const y = Number(parts.find((p) => p.type === "year")?.value);
+  const m = Number(parts.find((p) => p.type === "month")?.value);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) {
+    const fallbackYear = now.getFullYear();
+    const fallbackMonth = now.getMonth() + 1;
+    return { ...getMonthRange(fallbackYear, fallbackMonth), year: fallbackYear, month: fallbackMonth };
+  }
+  return { ...getMonthRange(y, m), year: y, month: m };
 }
 
 function getTabIdForColumnKey(key: string): WireframeTabId {
@@ -681,11 +723,77 @@ export default function TindakanLaporanPasienModal({
   activeId?: string | number;
   onOpenDetail?: (record: TindakanJoinResult, initialTab?: WireframeTabId) => void;
 }) {
+  const [periodMode, setPeriodMode] = useState<PeriodMode>("tanggal");
+  const [selectedYear, setSelectedYear] = useState<number>(
+    () => getCurrentMonthRangeWib().year
+  );
+  const [selectedMonth, setSelectedMonth] = useState<number>(
+    () => getCurrentMonthRangeWib().month
+  );
   const [filterTanggalFrom, setFilterTanggalFrom] = useState<string>(
     () => getCurrentMonthRangeWib().from
   );
   const [filterTanggalTo, setFilterTanggalTo] = useState<string>(
     () => getCurrentMonthRangeWib().to
+  );
+
+  const yearOptions = useMemo(() => {
+    const currentYear = getCurrentMonthRangeWib().year;
+    const years = new Set<number>();
+    for (let y = 2020; y <= currentYear + 1; y++) {
+      years.add(y);
+    }
+    years.add(selectedYear);
+    for (const r of rows) {
+      const ymd = tanggalBarisKeYmdWib(r.tanggal);
+      const parsed = ymd ? parseYearMonthFromYmd(ymd) : null;
+      if (parsed) years.add(parsed.year);
+    }
+    return Array.from(years).sort((a, b) => b - a);
+  }, [rows, selectedYear]);
+
+  const handlePeriodModeChange = useCallback(
+    (nextMode: PeriodMode) => {
+      setPeriodMode(nextMode);
+      const parsed = parseYearMonthFromYmd(filterTanggalFrom);
+      const baseYear = parsed?.year ?? selectedYear;
+      const baseMonth = parsed?.month ?? selectedMonth;
+      setSelectedYear(baseYear);
+      setSelectedMonth(baseMonth);
+      if (nextMode === "bulan") {
+        const range = getMonthRange(baseYear, baseMonth);
+        setFilterTanggalFrom(range.from);
+        setFilterTanggalTo(range.to);
+      } else if (nextMode === "tahun") {
+        const range = getYearRange(baseYear);
+        setFilterTanggalFrom(range.from);
+        setFilterTanggalTo(range.to);
+      }
+    },
+    [filterTanggalFrom, selectedYear, selectedMonth],
+  );
+
+  const handleSelectMonth = useCallback(
+    (nextMonth: number) => {
+      setSelectedMonth(nextMonth);
+      const range = getMonthRange(selectedYear, nextMonth);
+      setFilterTanggalFrom(range.from);
+      setFilterTanggalTo(range.to);
+    },
+    [selectedYear],
+  );
+
+  const handleSelectYear = useCallback(
+    (nextYear: number) => {
+      setSelectedYear(nextYear);
+      const range =
+        periodMode === "tahun"
+          ? getYearRange(nextYear)
+          : getMonthRange(nextYear, selectedMonth);
+      setFilterTanggalFrom(range.from);
+      setFilterTanggalTo(range.to);
+    },
+    [periodMode, selectedMonth],
   );
   const [selectedDokter, setSelectedDokter] = useState<string[]>([]);
   const [selectedTindakan, setSelectedTindakan] = useState<string[]>([]);
@@ -1029,8 +1137,15 @@ export default function TindakanLaporanPasienModal({
   const dateRangeLabel = useMemo(() => {
     const from = filterTanggalFrom || "Awal";
     const to = filterTanggalTo || "Akhir";
+    if (periodMode === "bulan") {
+      const mLabel = MONTH_OPTIONS_ID.find((m) => m.value === selectedMonth)?.label ?? String(selectedMonth);
+      return `${mLabel} ${selectedYear} (${from} s.d. ${to})`;
+    }
+    if (periodMode === "tahun") {
+      return `Tahun ${selectedYear} (${from} s.d. ${to})`;
+    }
     return `${from} s.d. ${to}`;
-  }, [filterTanggalFrom, filterTanggalTo]);
+  }, [periodMode, selectedMonth, selectedYear, filterTanggalFrom, filterTanggalTo]);
 
   const exportFileBase = useMemo(() => {
     const safeRange = `${filterTanggalFrom || "awal"}_ke_${filterTanggalTo || "akhir"}`;
@@ -1159,27 +1274,112 @@ export default function TindakanLaporanPasienModal({
                       onDownloadExcel={handleDownloadExcel}
                     />
 
-                    {/* Date Pickers */}
-                    <div className="flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2 py-1 text-white">
-                      <label className="flex items-center gap-1">
-                        <span className="text-[9px] font-bold uppercase text-slate-300">Dari</span>
-                        <input
-                          type="date"
-                          value={filterTanggalFrom}
-                          onChange={(e) => setFilterTanggalFrom(e.target.value)}
-                          className="bg-transparent text-[11px] font-semibold focus:outline-none [color-scheme:dark]"
-                        />
-                      </label>
-                      <span className="text-slate-400">—</span>
-                      <label className="flex items-center gap-1">
-                        <span className="text-[9px] font-bold uppercase text-slate-300">S.d</span>
-                        <input
-                          type="date"
-                          value={filterTanggalTo}
-                          onChange={(e) => setFilterTanggalTo(e.target.value)}
-                          className="bg-transparent text-[11px] font-semibold focus:outline-none [color-scheme:dark]"
-                        />
-                      </label>
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2 py-1 text-white">
+                      <div
+                        className="flex items-center rounded-md border border-white/15 bg-black/20 p-0.5"
+                        role="group"
+                        aria-label="Mode periode laporan"
+                      >
+                        {(
+                          [
+                            { id: "tanggal", label: "Tanggal" },
+                            { id: "bulan", label: "Bulan" },
+                            { id: "tahun", label: "Tahun" },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => handlePeriodModeChange(opt.id)}
+                            className={cn(
+                              "rounded px-2 py-0.5 text-[10px] font-bold transition",
+                              periodMode === opt.id
+                                ? "bg-white text-[#1B2B44] shadow-sm"
+                                : "text-white/85 hover:bg-white/15 hover:text-white",
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {periodMode === "tanggal" && (
+                        <>
+                          <label className="flex items-center gap-1">
+                            <span className="text-[9px] font-bold uppercase text-white/80">Dari</span>
+                            <input
+                              type="date"
+                              value={filterTanggalFrom}
+                              onChange={(e) => setFilterTanggalFrom(e.target.value)}
+                              className="bg-transparent text-[11px] font-semibold text-white focus:outline-none [color-scheme:dark]"
+                            />
+                          </label>
+                          <span className="text-white/60">—</span>
+                          <label className="flex items-center gap-1">
+                            <span className="text-[9px] font-bold uppercase text-white/80">S.d</span>
+                            <input
+                              type="date"
+                              value={filterTanggalTo}
+                              onChange={(e) => setFilterTanggalTo(e.target.value)}
+                              className="bg-transparent text-[11px] font-semibold text-white focus:outline-none [color-scheme:dark]"
+                            />
+                          </label>
+                        </>
+                      )}
+
+                      {periodMode === "bulan" && (
+                        <>
+                          <label className="flex items-center gap-1">
+                            <span className="text-[9px] font-bold uppercase text-white/80">Bulan</span>
+                            <select
+                              aria-label="Pilih bulan laporan"
+                              value={selectedMonth}
+                              onChange={(e) => handleSelectMonth(Number(e.target.value))}
+                              className="rounded border border-white/20 bg-[#1B2B44] px-1.5 py-0.5 text-[11px] font-semibold text-white focus:border-white/50 focus:outline-none"
+                            >
+                              {MONTH_OPTIONS_ID.map((m) => (
+                                <option key={m.value} value={m.value} className="bg-[#1B2B44] text-white">
+                                  {m.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="flex items-center gap-1">
+                            <span className="text-[9px] font-bold uppercase text-white/80">Tahun</span>
+                            <select
+                              aria-label="Pilih tahun laporan"
+                              value={selectedYear}
+                              onChange={(e) => handleSelectYear(Number(e.target.value))}
+                              className="rounded border border-white/20 bg-[#1B2B44] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white focus:border-white/50 focus:outline-none"
+                            >
+                              {yearOptions.map((y) => (
+                                <option key={y} value={y} className="bg-[#1B2B44] text-white">
+                                  {y}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </>
+                      )}
+
+                      {periodMode === "tahun" && (
+                        <label className="flex items-center gap-1">
+                          <span className="text-[9px] font-bold uppercase text-white/80">Tahun</span>
+                          <select
+                            aria-label="Pilih tahun laporan"
+                            value={selectedYear}
+                            onChange={(e) => handleSelectYear(Number(e.target.value))}
+                            className="rounded border border-white/20 bg-[#1B2B44] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white focus:border-white/50 focus:outline-none"
+                          >
+                            {yearOptions.map((y) => (
+                              <option key={y} value={y} className="bg-[#1B2B44] text-white">
+                                {y}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+
                       {isLoadingRange && (
                         <span className="ml-1 inline-flex items-center gap-1 text-[10px] font-semibold text-amber-200">
                           <Loader2 size={12} className="animate-spin" />

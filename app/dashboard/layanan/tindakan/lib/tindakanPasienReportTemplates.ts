@@ -500,37 +500,47 @@ export function buildPasienReportWhatsAppText(opts: {
   return lines.join("\n");
 }
 
+function sanitizeExcelCell(val: unknown): string {
+  // Hapus karakter kontrol XML 1.0 ilegal dan trim newline awal agar sel tidak tampak kosong di Excel
+  const cleaned = String(val ?? "")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")
+    .replace(/\r\n/g, "\n")
+    .trim();
+  if (!cleaned) return "—";
+  // Batas maksimal karakter per sel Excel (.xlsx) adalah 32.767
+  return cleaned.length > 32767 ? `${cleaned.slice(0, 32764)}...` : cleaned;
+}
+
 export function downloadPasienReportExcel(opts: {
   dateRange: string;
   rows: readonly TindakanJoinResult[];
   filename: string;
   visibleColumns: string[];
 }): void {
-  const activeCols = opts.visibleColumns.length > 0 ? opts.visibleColumns : ["tanggal", "no_rm", "nama_pasien", "dokter", "tindakan", "pembiayaan", "status"];
+  const activeCols =
+    opts.visibleColumns.length > 0
+      ? Array.from(new Set(opts.visibleColumns))
+      : ["tanggal", "no_rm", "nama_pasien", "dokter", "tindakan", "pembiayaan", "status"];
 
-  const data = opts.rows.map((row, index) => {
-    const rowObj: Record<string, any> = {
-      "No": index + 1,
-    };
-    activeCols.forEach(key => {
-      const label = ALL_COLUMNS_MAP[key] || key;
-      rowObj[label] = formatPasienReportCell(row, key);
-    });
-    return rowObj;
-  });
+  const headers = ["No", ...activeCols.map((key) => ALL_COLUMNS_MAP[key] || key)];
+  const body = opts.rows.map((row, index) => [
+    index + 1,
+    ...activeCols.map((key) => sanitizeExcelCell(formatPasienReportCell(row, key))),
+  ]);
 
-  const ws = XLSX.utils.json_to_sheet(data);
-  
-  // Auto-fit column widths
-  const colWidths = Object.keys(data[0] || {}).map(key => {
-    let maxLen = key.length;
-    data.forEach(r => {
-      const valStr = String(r[key] || "");
-      if (valStr.length > maxLen) maxLen = valStr.length;
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...body]);
+
+  ws["!cols"] = headers.map((header, colIdx) => {
+    let maxLen = header.length;
+    body.forEach((rowArr) => {
+      const valStr = String(rowArr[colIdx] ?? "");
+      const longestLine = valStr
+        .split("\n")
+        .reduce((max, line) => Math.max(max, line.length), 0);
+      if (longestLine > maxLen) maxLen = longestLine;
     });
     return { wch: Math.min(maxLen + 3, 50) };
   });
-  ws["!cols"] = colWidths;
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Laporan Pasien");

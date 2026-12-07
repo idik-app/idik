@@ -283,11 +283,17 @@ function ChecklistDropdown({
   );
 }
 
+const SYSTEM_COLUMN_KEYS = new Set(
+  COLUMN_CATEGORIES.flatMap((c) =>
+    c.name.startsWith("Sistem") ? c.columns.map((col) => col.key) : [],
+  ),
+);
+
 const COLUMN_CATALOG_KEYS = COLUMN_CATEGORIES.flatMap((c) =>
   c.columns.map((col) => col.key),
 ).sort();
 
-const COLUMN_CATALOG_FINGERPRINT = COLUMN_CATALOG_KEYS.join("|");
+const COLUMN_CATALOG_JSON = JSON.stringify(COLUMN_CATALOG_KEYS);
 
 const LS_COLUMNS = "idik_laporan_pasien_columns";
 const LS_CATALOG = "idik_laporan_pasien_columns_catalog";
@@ -296,7 +302,7 @@ function mergeVisibleColumnsWithCatalog(
   saved: string[],
 ): { columns: string[]; newlyAdded: string[] } {
   const known = new Set(COLUMN_CATALOG_KEYS);
-  const pruned = saved.filter((k) => known.has(k));
+  const pruned = Array.from(new Set(saved.filter((k) => known.has(k))));
   let prevKeys: string[] = [];
   try {
     const raw = localStorage.getItem(LS_CATALOG);
@@ -304,9 +310,14 @@ function mergeVisibleColumnsWithCatalog(
   } catch {
     /* ignore */
   }
-  if (!Array.isArray(prevKeys)) prevKeys = [];
+  if (!Array.isArray(prevKeys) || prevKeys.length === 0) {
+    // Jika snapshot katalog belum ada, pertahankan pilihan kolom user tanpa memaksa semua 83 kolom tampil
+    return { columns: pruned, newlyAdded: [] };
+  }
   const prevSet = new Set(prevKeys);
-  const newlyAdded = COLUMN_CATALOG_KEYS.filter((k) => !prevSet.has(k));
+  const newlyAdded = COLUMN_CATALOG_KEYS.filter(
+    (k) => !prevSet.has(k) && !SYSTEM_COLUMN_KEYS.has(k),
+  );
   const next = [...pruned];
   for (const k of newlyAdded) {
     if (!next.includes(k)) next.push(k);
@@ -661,24 +672,23 @@ export default function TindakanLaporanPasienModal({
         try {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            const prevFp = localStorage.getItem(LS_CATALOG);
-            if (prevFp !== COLUMN_CATALOG_FINGERPRINT) {
+            const prevCatalog = localStorage.getItem(LS_CATALOG);
+            if (prevCatalog !== COLUMN_CATALOG_JSON) {
               const merged = mergeVisibleColumnsWithCatalog(parsed);
-              localStorage.setItem(
-                LS_CATALOG,
-                JSON.stringify(COLUMN_CATALOG_KEYS),
-              );
+              localStorage.setItem(LS_CATALOG, COLUMN_CATALOG_JSON);
               return merged.columns;
             }
-            return parsed.filter((k: string) =>
-              COLUMN_CATALOG_KEYS.includes(k),
+            return Array.from(
+              new Set(
+                parsed.filter((k: string) => COLUMN_CATALOG_KEYS.includes(k)),
+              ),
             );
           }
         } catch {
           // ignore
         }
       }
-      localStorage.setItem(LS_CATALOG, JSON.stringify(COLUMN_CATALOG_KEYS));
+      localStorage.setItem(LS_CATALOG, COLUMN_CATALOG_JSON);
     }
     return ["tanggal", "no_rm", "nama_pasien", "dokter", "tindakan", "pembiayaan", "status"];
   });
@@ -686,21 +696,21 @@ export default function TindakanLaporanPasienModal({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const saved = localStorage.getItem(LS_COLUMNS);
-    const prevFp = localStorage.getItem(LS_CATALOG);
-    if (prevFp !== COLUMN_CATALOG_FINGERPRINT && saved) {
+    const prevCatalog = localStorage.getItem(LS_CATALOG);
+    if (prevCatalog !== COLUMN_CATALOG_JSON && saved) {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
           const merged = mergeVisibleColumnsWithCatalog(parsed);
           setNewlyAddedKeys(merged.newlyAdded);
           setVisibleColumns(merged.columns);
-          localStorage.setItem(LS_CATALOG, JSON.stringify(COLUMN_CATALOG_KEYS));
+          localStorage.setItem(LS_CATALOG, COLUMN_CATALOG_JSON);
         }
       } catch {
-        localStorage.setItem(LS_CATALOG, JSON.stringify(COLUMN_CATALOG_KEYS));
+        localStorage.setItem(LS_CATALOG, COLUMN_CATALOG_JSON);
       }
-    } else if (!prevFp) {
-      localStorage.setItem(LS_CATALOG, JSON.stringify(COLUMN_CATALOG_KEYS));
+    } else if (!prevCatalog) {
+      localStorage.setItem(LS_CATALOG, COLUMN_CATALOG_JSON);
     }
   }, []);
 

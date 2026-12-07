@@ -14,6 +14,7 @@ import {
   buildPasienReportLookup,
   displayNamaPasien,
   displayRm,
+  formatDurasiJamMenit,
   mergePasienMasterIntoRowForReport,
 } from "../lib/displayTindakanRow";
 import { normalizeNamaPasien } from "@/app/dashboard/pasien/utils/normalizeNamaPasien";
@@ -591,6 +592,58 @@ function parseYearMonthFromYmd(ymd: string): { year: number; month: number } | n
   return { year, month };
 }
 
+function parseEpochMsLocal(raw: unknown): number | null {
+  const t = String(raw ?? "").trim();
+  if (!t) return null;
+  let normalized = t;
+  if (
+    t.includes("T") &&
+    !t.includes("Z") &&
+    !t.includes("+") &&
+    !/-\d{2}:\d{2}$/.test(t)
+  ) {
+    normalized = t.replace("T", " ");
+  }
+  const ms = Date.parse(normalized);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function parseFastTrackMinutes(row: TindakanJoinResult): number | null {
+  const raw = row.total_waktu_fast_track;
+  if (raw !== null && raw !== undefined) {
+    const str = String(raw).trim();
+    if (str && str !== "-" && str !== "—") {
+      const hmWord = str.match(/(\d+(?:[.,]\d+)?)\s*jam(?:\s+(\d+(?:[.,]\d+)?)\s*(?:menit|mnt|m))?/i);
+      if (hmWord) {
+        const jam = Number(hmWord[1].replace(",", "."));
+        const mnt = hmWord[2] ? Number(hmWord[2].replace(",", ".")) : 0;
+        if (Number.isFinite(jam) && Number.isFinite(mnt) && jam >= 0 && mnt >= 0) {
+          return jam * 60 + mnt;
+        }
+      }
+      const hmColon = str.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+      if (hmColon) {
+        const jam = Number(hmColon[1]);
+        const mnt = Number(hmColon[2]);
+        const dtk = hmColon[3] ? Number(hmColon[3]) : 0;
+        return jam * 60 + mnt + dtk / 60;
+      }
+      const cleaned = str.replace(/\s*(?:menit|mnt|m)\b/gi, "").trim().replace(",", ".");
+      const num = Number(cleaned);
+      if (Number.isFinite(num) && num >= 0) {
+        return num;
+      }
+    }
+  }
+
+  const tIgd = parseEpochMsLocal(row.pasien_datang_igd);
+  const tBalloon = parseEpochMsLocal(row.door_to_balloon);
+  if (tIgd != null && tBalloon != null && tBalloon >= tIgd) {
+    return Math.round((tBalloon - tIgd) / 60_000);
+  }
+  return null;
+}
+
 function getCurrentMonthRangeWib(): { from: string; to: string; year: number; month: number } {
   const now = new Date();
   const formatter = new Intl.DateTimeFormat("en-CA", {
@@ -1107,6 +1160,20 @@ export default function TindakanLaporanPasienModal({
       statusMap[s] = (statusMap[s] || 0) + 1;
     });
 
+    const responMinutesList: number[] = [];
+    filteredRows.forEach((r) => {
+      const mins = parseFastTrackMinutes(r);
+      if (mins != null) responMinutesList.push(mins);
+    });
+    const responCount = responMinutesList.length;
+    const responAvg =
+      responCount > 0
+        ? responMinutesList.reduce((acc, v) => acc + v, 0) / responCount
+        : null;
+    const responMin = responCount > 0 ? Math.min(...responMinutesList) : null;
+    const responMax = responCount > 0 ? Math.max(...responMinutesList) : null;
+    const responTarget90 = responMinutesList.filter((m) => m <= 90).length;
+
     return {
       totalPasien,
       totalTindakan,
@@ -1115,6 +1182,13 @@ export default function TindakanLaporanPasienModal({
         luarSurabaya,
         alamatKosong,
         totalUnik: pasienDomisiliMap.size,
+      },
+      responTime: {
+        count: responCount,
+        avgMinutes: responAvg,
+        minMinutes: responMin,
+        maxMinutes: responMax,
+        target90Count: responTarget90,
       },
       bayarSorted,
       statusMap,
@@ -1546,20 +1620,56 @@ export default function TindakanLaporanPasienModal({
                     </div>
                   )}
 
-                  {/* Card 2: Total Tindakan */}
                   {actualShowProsedur && (
                     <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-white/80">
                         Total Prosedur
                       </div>
                       <div className="mt-1 flex items-baseline gap-2">
-                        <span className="text-2xl font-black text-indigo-700 dark:text-indigo-400">
+                        <span className="text-2xl font-black tabular-nums text-indigo-700 dark:text-indigo-300">
                           {kpis.totalTindakan}
                         </span>
-                        <span className="text-[10px] font-semibold text-slate-500">Tindakan</span>
+                        <span className="text-[10px] font-semibold text-slate-500 dark:text-white/80">
+                          Tindakan
+                        </span>
                       </div>
-                      <div className="mt-1.5 text-[9px] text-slate-400">
-                        Seluruh jenis prosedur terdaftar
+                      <div className="mt-2 border-t border-slate-100 pt-1.5 text-[10px] dark:border-zinc-800">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-600 dark:text-white/85">
+                            Respon Time :
+                          </span>
+                          <span className="font-bold tabular-nums text-slate-900 dark:text-white">
+                            {kpis.responTime.avgMinutes != null
+                              ? formatDurasiJamMenit(kpis.responTime.avgMinutes)
+                              : "—"}
+                          </span>
+                        </div>
+                        {kpis.responTime.count > 0 ? (
+                          <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[9.5px] tabular-nums text-slate-500 dark:text-white/80">
+                            <span>
+                              Rata-rata {kpis.responTime.count} kasus · ≤ 90 mnt:{" "}
+                              <strong className="text-emerald-700 dark:text-emerald-300">
+                                {kpis.responTime.target90Count}/{kpis.responTime.count} (
+                                {Math.round(
+                                  (kpis.responTime.target90Count / kpis.responTime.count) * 100,
+                                )}
+                                %)
+                              </strong>
+                            </span>
+                            {kpis.responTime.minMinutes != null &&
+                              kpis.responTime.maxMinutes != null &&
+                              kpis.responTime.count > 1 && (
+                                <span>
+                                  {Math.round(kpis.responTime.minMinutes)}–
+                                  {Math.round(kpis.responTime.maxMinutes)} mnt
+                                </span>
+                              )}
+                          </div>
+                        ) : (
+                          <div className="mt-0.5 text-[9.5px] text-slate-400 dark:text-white/75">
+                            Belum ada data Total Waktu Fast-Track
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}

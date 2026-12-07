@@ -3611,7 +3611,7 @@ export default function TindakanTable({
             activeId={adapter.detailOpenId || undefined}
             onOpenDetail={(rec, tab) => {
               if (!rec.id) return;
-              adapter.openDetail(rec.id, tab);
+              adapter.openDetail(rec.id, tab, rec);
             }}
           />
         ) : null}

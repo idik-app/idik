@@ -44,6 +44,8 @@ export function useTindakanBridgeAdapter() {
   const bridge = useTindakanEventBridge();
   const [detailOpenId, setDetailOpenId] = useState<string | null>(null);
   const [detailInitialTab, setDetailInitialTab] = useState<string | null>(null);
+  const [detailFallbackRecord, setDetailFallbackRecord] =
+    useState<TindakanJoinResult | null>(null);
 
   // --------------------------------------------------------------------
   // DOMAIN HOOKS (selalu aman → default fallback)
@@ -55,9 +57,23 @@ export function useTindakanBridgeAdapter() {
     reload,
     removeLocalById,
     addLocalRow,
-    patchLocalRow,
+    patchLocalRow: patchLocalRowBase,
     isSyncing = false,
   } = useTindakanData(serverFilters);
+
+  const patchLocalRow = useCallback(
+    (id: string, updates: Record<string, unknown>) => {
+      patchLocalRowBase(id, updates);
+      const idStr = String(id ?? "").trim();
+      if (!idStr) return;
+      setDetailFallbackRecord((prev) =>
+        prev && String(prev.id ?? "").trim() === idStr
+          ? { ...prev, ...updates }
+          : prev,
+      );
+    },
+    [patchLocalRowBase],
+  );
 
   const { createOne, updateOne, deleteOne } = useTindakanCrud();
 
@@ -72,8 +88,12 @@ export function useTindakanBridgeAdapter() {
   }, [tindakanList]);
 
   const openDetail = useCallback(
-    (rowId: string, initialTab?: string) => {
-      bridge.emitOpenDetail(rowId, initialTab);
+    (
+      rowId: string,
+      initialTab?: string,
+      fallbackRecord?: TindakanJoinResult,
+    ) => {
+      bridge.emitOpenDetail(rowId, initialTab, fallbackRecord);
     },
     [bridge],
   );
@@ -164,7 +184,11 @@ export function useTindakanBridgeAdapter() {
 
   useEffect(() => {
     const unsub = bridge.on(TINDAKAN_OPEN_DETAIL, (payload: unknown) => {
-      const p = payload as { id?: string; tab?: string };
+      const p = payload as {
+        id?: string;
+        tab?: string;
+        fallbackRecord?: TindakanJoinResult | null;
+      };
       if (p?.id) {
         setDetailOpenId(String(p.id));
         if (p.tab) {
@@ -172,6 +196,7 @@ export function useTindakanBridgeAdapter() {
         } else {
           setDetailInitialTab(null);
         }
+        setDetailFallbackRecord(p.fallbackRecord ?? null);
       }
     });
     return () => unsub();
@@ -180,6 +205,7 @@ export function useTindakanBridgeAdapter() {
   const closeDetailDrawer = useCallback(() => {
     setDetailOpenId(null);
     setDetailInitialTab(null);
+    setDetailFallbackRecord(null);
   }, []);
 
   // --------------------------------------------------------------------
@@ -200,10 +226,18 @@ export function useTindakanBridgeAdapter() {
     return mapToEditor(row);
   };
 
-  const selectedRecord = useMemo(
-    () => (detailOpenId ? findTindakanRow(tindakanList, detailOpenId) : null),
-    [tindakanList, detailOpenId],
-  );
+  const selectedRecord = useMemo(() => {
+    if (!detailOpenId) return null;
+    const fromList = findTindakanRow(tindakanList, detailOpenId);
+    if (fromList) return fromList;
+    if (
+      detailFallbackRecord &&
+      String(detailFallbackRecord.id ?? "") === String(detailOpenId)
+    ) {
+      return detailFallbackRecord;
+    }
+    return null;
+  }, [tindakanList, detailOpenId, detailFallbackRecord]);
 
   // --------------------------------------------------------------------
   // FINAL RETURN (CLEAN)

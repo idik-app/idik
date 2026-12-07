@@ -20,8 +20,8 @@ export function useTindakanEventBridge() {
   }
 
   const emitOpenDetail = useCallback(
-    (id: string, tab?: string) => {
-      bus.emit(TINDAKAN_OPEN_DETAIL, { id, tab });
+    (id: string, tab?: string, fallbackRecord?: unknown) => {
+      bus.emit(TINDAKAN_OPEN_DETAIL, { id, tab, fallbackRecord });
     },
     [bus]
   );

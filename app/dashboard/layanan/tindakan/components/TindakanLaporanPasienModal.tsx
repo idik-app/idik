@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Users, Search, ChevronLeft, ChevronRight, X, ChevronDown, Check } from "lucide-react";
+import { Users, Search, ChevronLeft, ChevronRight, X, ChevronDown, Check, Loader2 } from "lucide-react";
 import type { PasienOption } from "@/components/ui/pasien-combobox";
 import { cn } from "@/lib/utils";
 import { UI_LAYERS, Z_INDEX_VALUES } from "@/lib/ui/layers";
@@ -718,11 +718,92 @@ export default function TindakanLaporanPasienModal({
     localStorage.setItem(LS_COLUMNS, JSON.stringify(visibleColumns));
   }, [visibleColumns]);
 
+  const [rangeRows, setRangeRows] = useState<TindakanJoinResult[] | null>(null);
+  const [isLoadingRange, setIsLoadingRange] = useState(false);
+  const [rangeError, setRangeError] = useState<string | null>(null);
+
+  // Ambil data langsung dari /api/tindakan sesuai rentang tanggal modal agar tidak terpotong batas 1000 baris tabel utama
+  useEffect(() => {
+    if (!open) return;
+
+    const from = filterTanggalFrom.trim();
+    const to = filterTanggalTo.trim();
+
+    if (from && to && from > to) {
+      setRangeRows([]);
+      setIsLoadingRange(false);
+      setRangeError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsLoadingRange(true);
+      setRangeError(null);
+      try {
+        const params = new URLSearchParams();
+        params.set("limit", "10000");
+        if (from) params.set("from", from);
+        if (to) params.set("to", to);
+
+        const res = await fetch(`/api/tindakan?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const json = (await res.json()) as {
+          ok?: boolean;
+          data?: TindakanJoinResult[];
+          error?: string;
+        };
+        if (controller.signal.aborted) return;
+
+        if (json?.ok && Array.isArray(json.data)) {
+          setRangeRows(json.data);
+        } else {
+          setRangeError(json?.error || "Gagal memuat data untuk rentang tanggal ini.");
+          setRangeRows(null);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const name = err instanceof Error ? err.name : "";
+        if (name === "AbortError") return;
+        setRangeError("Gagal memuat data lengkap dari server; menampilkan data cache tabel.");
+        setRangeRows(null);
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingRange(false);
+        }
+      }
+    }, 220);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, filterTanggalFrom, filterTanggalTo]);
+
+  const effectiveRows = useMemo(() => {
+    if (rangeRows === null) return rows;
+    if (rows.length === 0) return rangeRows;
+    // Overlay perubahan optimistik terbaru dari tabel utama (mis. hasil edit di drawer) bila ID cocok
+    const liveById = new Map<string, TindakanJoinResult>();
+    for (const r of rows) {
+      const id = String(r.id ?? "").trim();
+      if (id) liveById.set(id, r);
+    }
+    return rangeRows.map((r) => {
+      const id = String(r.id ?? "").trim();
+      return (id && liveById.get(id)) || r;
+    });
+  }, [rangeRows, rows]);
+
   const pasienLookup = useMemo(() => buildPasienReportLookup(pasienOptions), [pasienOptions]);
 
   const reportRows = useMemo(() => {
-    return rows.map((r) => mergePasienMasterIntoRowForReport(r, pasienOptions, pasienLookup));
-  }, [rows, pasienOptions, pasienLookup]);
+    return effectiveRows.map((r) => mergePasienMasterIntoRowForReport(r, pasienOptions, pasienLookup));
+  }, [effectiveRows, pasienOptions, pasienLookup]);
 
   // Dynamic filter options generated from raw dataset
   const dokterOptions = useMemo(() => {
@@ -1039,6 +1120,7 @@ export default function TindakanLaporanPasienModal({
                     {/* Action Bar (Print, WA, Excel) */}
                     <ReportExportActionBar
                       className="shrink-0 [&_button]:border-white/25 [&_button]:bg-white/10 [&_button]:text-white [&_button:hover]:bg-white/20"
+                      disabled={isLoadingRange}
                       empty={filteredRows.length === 0}
                       fileNameBase={exportFileBase}
                       buildHtml={buildHtml}
@@ -1067,6 +1149,12 @@ export default function TindakanLaporanPasienModal({
                           className="bg-transparent text-[11px] font-semibold focus:outline-none [color-scheme:dark]"
                         />
                       </label>
+                      {isLoadingRange && (
+                        <span className="ml-1 inline-flex items-center gap-1 text-[10px] font-semibold text-amber-200">
+                          <Loader2 size={12} className="animate-spin" />
+                          Memuat...
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1280,6 +1368,11 @@ export default function TindakanLaporanPasienModal({
                 </div>
 
                 {/* 3. Table of Patients */}
+                {rangeError && (
+                  <div className="shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+                    {rangeError}
+                  </div>
+                )}
                 <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                   <div className="min-h-0 flex-1 overflow-auto custom-scrollbar">
                     <table className="w-full border-collapse text-left text-[11px]">
@@ -1294,7 +1387,16 @@ export default function TindakanLaporanPasienModal({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-                        {paginatedRows.length > 0 ? (
+                        {isLoadingRange && paginatedRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={visibleColumns.length + 1} className="px-3 py-8 text-center text-slate-500 dark:text-slate-300">
+                              <span className="inline-flex items-center gap-2 font-medium">
+                                <Loader2 size={14} className="animate-spin text-indigo-500" />
+                                Memuat data pasien sesuai rentang tanggal...
+                              </span>
+                            </td>
+                          </tr>
+                        ) : paginatedRows.length > 0 ? (
                           paginatedRows.map((row, idx) => {
                             const isOdd = idx % 2 !== 0;
                             const isActive = activeId !== undefined && activeId !== null && String(row.id) === String(activeId);

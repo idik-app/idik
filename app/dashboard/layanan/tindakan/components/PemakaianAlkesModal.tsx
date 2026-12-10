@@ -661,6 +661,9 @@ export type PemakaianAlkesModalProps = {
   initialDokter: string;
   initialAsisten?: string;
   initialRuangan: string;
+  initialTindakan?: string;
+  initialKelasPembiayaan?: string;
+  initialDiagnosa?: string;
   tindakanId?: string | null;
   /** Order terkait (dari `tindakan_id` atau fallback pasien+tanggal di tabel Tindakan). */
   initialPemakaianOrderId?: string | null;
@@ -694,6 +697,9 @@ export default function PemakaianAlkesModal({
   initialDokter,
   initialAsisten,
   initialRuangan,
+  initialTindakan,
+  initialKelasPembiayaan,
+  initialDiagnosa,
   tindakanId,
   initialPemakaianOrderId,
   onSaved,
@@ -717,13 +723,23 @@ export default function PemakaianAlkesModal({
     open ? (tindakanDetail?.nama_pasien || tindakanDetail?.nama) : null,
   );
 
+  const tindakanLabel = useMemo(() => {
+    const fromDetail = String(tindakanDetail?.tindakan ?? "").trim();
+    if (fromDetail && !isPlaceholderTindakanLabel(fromDetail)) return fromDetail;
+    const fromInitial = String(initialTindakan ?? "").trim();
+    if (fromInitial && !isPlaceholderTindakanLabel(fromInitial)) return fromInitial;
+    return "";
+  }, [tindakanDetail?.tindakan, initialTindakan]);
+
   const kelasPembiayaan = useMemo(() => {
-    if (!tindakanDetail) return "";
-    const kp = String(tindakanDetail.kelas_pembiayaan ?? "").trim();
+    const kp = String(tindakanDetail?.kelas_pembiayaan ?? "").trim();
     if (kp) return kp;
 
-    const pem = String(tindakanDetail.pembiayaan ?? "").trim();
+    const pem = String(tindakanDetail?.pembiayaan ?? "").trim();
     if (pem) return pem;
+
+    const fromInitial = String(initialKelasPembiayaan ?? "").trim();
+    if (fromInitial) return fromInitial;
 
     if (!pasienMaster) return "";
     const jp = pasienMaster.jenisPembiayaan?.trim() || "";
@@ -733,17 +749,20 @@ export default function PemakaianAlkesModal({
     if (jp) return jp;
     if (hasKelas) return kelasShort;
     return "";
-  }, [tindakanDetail, pasienMaster]);
+  }, [tindakanDetail, initialKelasPembiayaan, pasienMaster]);
 
   const diagnosa = useMemo(() => {
     if (tindakanDetail?.diagnosa?.trim()) {
       return tindakanDetail.diagnosa.trim();
     }
+    if (initialDiagnosa?.trim()) {
+      return initialDiagnosa.trim();
+    }
     if (pasienMaster?.diagnosa?.trim()) {
       return pasienMaster.diagnosa.trim();
     }
     return "";
-  }, [tindakanDetail, pasienMaster]);
+  }, [tindakanDetail, initialDiagnosa, pasienMaster]);
 
   /** Order pemakaian terbaru (global): dipakai untuk saran nama barang yang pernah dipakai. */
   const { data: pemakaianOrdersHistoryJson } = useSWR<{
@@ -2589,31 +2608,30 @@ export default function PemakaianAlkesModal({
                 )}
               </div>
               <div className="min-w-0">
-                <h3 className="text-base font-bold text-slate-100 leading-tight truncate select-text cursor-text">
-                  {existingOrderId
-                    ? "Edit Pemakaian Alkes"
-                    : "Input Pemakaian Alkes"}
-                </h3>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 min-w-0 select-text cursor-text">
-                  {tindakanDetail?.tindakan && (
-                    <span className="text-[11px] text-amber-200 font-bold uppercase truncate">
-                      {tindakanDetail.tindakan}
-                    </span>
-                  )}
+                <div className="flex flex-wrap items-center gap-2 min-w-0 select-text cursor-text">
+                  <h3 className="text-base font-bold text-slate-100 leading-tight truncate">
+                    {existingOrderId
+                      ? "Edit Pemakaian Alkes"
+                      : "Input Pemakaian Alkes"}
+                  </h3>
                   {kelasPembiayaan && (
-                    <span className="text-[11px] text-cyan-400 font-extrabold uppercase">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0">
                       {kelasPembiayaan}
                     </span>
                   )}
-                  {diagnosa && (
-                    <>
-                      <span className="text-slate-600 text-[10px] select-none">•</span>
-                      <span className="text-[11px] text-slate-300 font-medium uppercase truncate max-w-xs sm:max-w-md">
-                        {diagnosa}
-                      </span>
-                    </>
+                  {tindakanLabel && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-amber-500/15 text-amber-200 border border-amber-500/30 truncate max-w-xs sm:max-w-md">
+                      {tindakanLabel}
+                    </span>
                   )}
                 </div>
+                {diagnosa && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 min-w-0 select-text cursor-text">
+                    <span className="text-[11px] text-slate-300 font-medium uppercase truncate max-w-xs sm:max-w-md">
+                      {diagnosa}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
             <div className="flex items-center gap-3">
@@ -2649,13 +2667,12 @@ export default function PemakaianAlkesModal({
             <div className="p-5 grid grid-cols-1 md:grid-cols-4 gap-5 bg-[#162031] border-b border-slate-800">
               <div className="space-y-4">
                 <LabeledField label="Nama Pasien / No. RM">
-                  <PasienCombobox
-                    listboxId="tindakan-pemakaian-modal-pasien"
+                  <input
+                    type="text"
+                    readOnly
                     value={drawerPasien}
-                    onChange={setDrawerPasien}
-                    options={pasienOptions}
-                    loading={pasienLoading}
-                    inputClassName="bg-[#0f172a] border-slate-700 text-slate-100 rounded-xl h-11"
+                    aria-readonly="true"
+                    className="w-full bg-[#0f172a]/80 border border-slate-700/80 text-slate-100 rounded-xl h-11 px-3 text-sm font-medium focus:outline-none cursor-default select-text"
                   />
                 </LabeledField>
               </div>

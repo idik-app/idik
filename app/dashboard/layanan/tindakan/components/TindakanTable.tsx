@@ -1979,6 +1979,15 @@ export default function TindakanTable({
       )
         ? ""
         : String(pemakaianModalRow.ruangan ?? "").trim(),
+      initialTindakan: isPlaceholderTindakanLabel(
+        String(pemakaianModalRow.tindakan ?? ""),
+      )
+        ? ""
+        : String(pemakaianModalRow.tindakan ?? "").trim(),
+      initialKelasPembiayaan: String(
+        raw.kelas_pembiayaan ?? raw.pembiayaan ?? "",
+      ).trim(),
+      initialDiagnosa: String(raw.diagnosa ?? "").trim(),
       tindakanId: tindakanIdForApi,
       initialPemakaianOrderId: linkedOrderId,
       initialAsisten: String(pemakaianModalRow.asisten ?? "").trim(),
@@ -5595,6 +5604,9 @@ export default function TindakanTable({
           initialPasienLabel={pemakaianModalInitial.initialPasienLabel}
           initialDokter={pemakaianModalInitial.initialDokter}
           initialRuangan={pemakaianModalInitial.initialRuangan}
+          initialTindakan={pemakaianModalInitial.initialTindakan}
+          initialKelasPembiayaan={pemakaianModalInitial.initialKelasPembiayaan}
+          initialDiagnosa={pemakaianModalInitial.initialDiagnosa}
           tindakanId={pemakaianModalInitial.tindakanId}
           initialPemakaianOrderId={
             pemakaianModalInitial.initialPemakaianOrderId

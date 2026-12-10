@@ -9,6 +9,7 @@ import {
   ClipboardList,
   Copy,
   FileText,
+  HeartHandshake,
   History,
   type LucideIcon,
   MapPin,
@@ -59,6 +60,7 @@ import BiayaAutosaveField, {
 } from "./BiayaAutosaveField";
 import KelasPembiayaanBiayaField from "./KelasPembiayaanBiayaField";
 import FastTrackBlock from "./FastTrackBlock";
+import KonferensiJantungBlock from "./KonferensiJantungBlock";
 import PasienAutosaveField, {
   isPasienDrawerAutosaveKey,
   type PasienDrawerAutosaveKey,
@@ -481,6 +483,7 @@ const TAB_ICONS: Record<WireframeTabId, LucideIcon> = {
   tim: Users,
   radiologi: Activity,
   klinis: ClipboardList,
+  konferensi_jantung: HeartHandshake,
   biaya: Wallet,
   kelengkapan: Check,
   history: History,
@@ -1323,6 +1326,14 @@ function TindakanDetailDrawer({
                               displayRecord as unknown as Record<string, unknown>,
                               "is_fast_track",
                             ),
+                        ) ||
+                        Boolean(
+                          t.id === "konferensi_jantung" &&
+                            displayRecord.konferensi_jantung &&
+                            Object.values(displayRecord.konferensi_jantung).some(
+                              (v) =>
+                                Array.isArray(v) ? v.length > 0 : !isBlank(v),
+                            ),
                         )
                       : false;
 
@@ -1518,6 +1529,24 @@ function TindakanDetailDrawer({
                                   "fast_track_fotos",
                                 )}
                                 onSaved={() => handleRecordPatch({ field: "is_fast_track" })}
+                              />
+                            </div>
+                          ) : def.id === "konferensi_jantung" ? (
+                            <div className="rounded-xl border border-[#9AA8B8]/80 bg-[#B8C5D3] p-3 shadow-none">
+                              <KonferensiJantungBlock
+                                record={displayRecord}
+                                onSaved={(data) =>
+                                  handleRecordPatch({
+                                    field: "konferensi_jantung",
+                                    value: data,
+                                  })
+                                }
+                                onTemuanSaved={(temuanPembuluh) =>
+                                  handleRecordPatch({
+                                    field: "temuan_pembuluh",
+                                    value: temuanPembuluh,
+                                  })
+                                }
                               />
                             </div>
                           ) : def.id === "klinis" ? (

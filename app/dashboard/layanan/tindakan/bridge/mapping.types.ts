@@ -5,6 +5,24 @@
 // =============================================================
 // 1. JOIN RESULT (38 kolom dari database + relasi)
 // =============================================================
+export interface KonferensiJantungData {
+  tanggal_konferensi?: string | null;
+  jam_konferensi?: string | null;
+  angina_ccs?: "CCS I" | "CCS II" | "CCS III" | "CCS IV" | null;
+  nyha_class?: "NYHA I" | "NYHA II" | "NYHA III" | "NYHA IV" | null;
+  komorbiditas_tambahan?: string[] | null;
+  lvef_biplane?: string | null;
+  syntax_score_pci?: string | null;
+  syntax_score_cabg?: string | null;
+  euro_score?: string | null;
+  grace_score?: string | null;
+  keputusan_override?: "PCI" | "CABG" | "Lain-lain" | null;
+  keputusan_lain_lain?: string | null;
+  dpjp_btkv?: string | null;
+  dpjp_intervensi?: string | null;
+  catatan_tambahan?: string | null;
+}
+
 export interface TindakanJoinResult {
   /** Primary key Supabase — wajib untuk drawer, CRUD, deep link pemakaian */
   id?: string;
@@ -120,6 +138,9 @@ export interface TindakanJoinResult {
   cek_lain_oleh?: string | null;
   /** Log barang/obat dinamis JSON */
   log_barang_klinis?: unknown;
+
+  /** Data Konferensi Jantung (jsonb) */
+  konferensi_jantung?: KonferensiJantungData | null;
 
   /** Metadata audit dari API/DB (opsional, tab Resume) */
   created_at?: string | null;

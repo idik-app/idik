@@ -18,6 +18,7 @@ export type WireframeTabId =
   | "tim"
   | "radiologi"
   | "klinis"
+  | "konferensi_jantung"
   | "biaya"
   | "kelengkapan"
   | "history";
@@ -115,6 +116,12 @@ export const WIREFRAME_DRAWER_TABS: {
     ],
   },
   {
+    id: "konferensi_jantung",
+    label: "Konferensi Jantung",
+    short: "KJ",
+    fields: [],
+  },
+  {
     id: "biaya",
     label: "Biaya",
     short: "Byr",
@@ -207,6 +214,7 @@ export const FIELD_LABELS: Record<string, string> = {
   billing_simrs: "Billing SIMRS",
   pj_laporan: "PJ Laporan",
   operan_ranap: "Operan dengan Ranap",
+  konferensi_jantung: "Konferensi Jantung",
 };
 
 /** Kunci field UI → nama kolom di baris API (bila berbeda). */

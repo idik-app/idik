@@ -18,7 +18,9 @@ import Topbar from "@/components/Topbar";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import React, { useEffect, useMemo, useState } from "react";
+import { useUI } from "@/contexts/UIContext";
 import { runDeduped } from "@/lib/api/runDeduped";
+import { UI_LAYERS } from "@/lib/ui/layers";
 
 type MeResponse =
   | {
@@ -88,6 +90,8 @@ export default function DistributorLayoutClient({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { vantaMode } = useUI();
+  const vantaActive = vantaMode !== "off";
 
   const selectedDistributorId = searchParams.get("distributor_id") ?? "";
 
@@ -167,7 +171,13 @@ export default function DistributorLayoutClient({
 
   if (isPublicView) {
     return (
-      <div className="min-h-app min-w-0 bg-[#020617] text-cyan-100 flex flex-col">
+      <div
+        className={[
+          "relative min-h-app min-w-0 text-cyan-100 flex flex-col",
+          UI_LAYERS.base,
+          vantaActive ? "bg-[#020617]/45" : "bg-[#020617]",
+        ].join(" ")}
+      >
         <header className="border-b border-cyan-900/60 bg-slate-950/60 backdrop-blur px-4 py-4">
           <div className="mx-auto max-w-4xl flex items-center justify-between">
             <div>
@@ -236,7 +246,13 @@ export default function DistributorLayoutClient({
   }, [distributors]);
 
   return (
-    <div className="min-h-app min-w-0 bg-[#020617] text-cyan-100">
+    <div
+      className={[
+        "relative min-h-app min-w-0 text-cyan-100",
+        UI_LAYERS.base,
+        vantaActive ? "bg-[#020617]/45" : "bg-[#020617]",
+      ].join(" ")}
+    >
       <Topbar 
         title={headerPt} 
         extra={adminView && (

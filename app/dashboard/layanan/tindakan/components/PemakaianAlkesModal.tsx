@@ -664,6 +664,8 @@ export type PemakaianAlkesModalProps = {
   initialTindakan?: string;
   initialKelasPembiayaan?: string;
   initialDiagnosa?: string;
+  initialPasienId?: string | null;
+  initialNoRm?: string | null;
   tindakanId?: string | null;
   /** Order terkait (dari `tindakan_id` atau fallback pasien+tanggal di tabel Tindakan). */
   initialPemakaianOrderId?: string | null;
@@ -700,6 +702,8 @@ export default function PemakaianAlkesModal({
   initialTindakan,
   initialKelasPembiayaan,
   initialDiagnosa,
+  initialPasienId,
+  initialNoRm,
   tindakanId,
   initialPemakaianOrderId,
   onSaved,
@@ -717,10 +721,23 @@ export default function PemakaianAlkesModal({
 
   const { tindakan: tindakanDetail } = useTindakanDetail(open ? tindakanId : null);
 
+  const parsedPasienFromLabel = useMemo(() => {
+    const raw = String(initialPasienLabel ?? "").trim();
+    if (!raw) return { nama: null as string | null, rm: null as string | null };
+    const m = raw.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+    if (m) {
+      return {
+        nama: m[1].trim() || null,
+        rm: m[2].trim() || null,
+      };
+    }
+    return { nama: raw, rm: null as string | null };
+  }, [initialPasienLabel]);
+
   const { pasien: pasienMaster } = usePasienDetail(
-    open ? tindakanDetail?.pasien_id : null,
-    open ? tindakanDetail?.no_rm : null,
-    open ? (tindakanDetail?.nama_pasien || tindakanDetail?.nama) : null,
+    open ? (tindakanDetail?.pasien_id || initialPasienId || null) : null,
+    open ? (tindakanDetail?.no_rm || initialNoRm || parsedPasienFromLabel.rm || null) : null,
+    open ? (tindakanDetail?.nama_pasien || tindakanDetail?.nama || parsedPasienFromLabel.nama || null) : null,
   );
 
   const tindakanLabel = useMemo(() => {

@@ -1985,9 +1985,11 @@ export default function TindakanTable({
         ? ""
         : String(pemakaianModalRow.tindakan ?? "").trim(),
       initialKelasPembiayaan: String(
-        raw.kelas_pembiayaan ?? raw.pembiayaan ?? "",
+        raw.kelas_pembiayaan ?? raw.pembiayaan ?? raw.kelas ?? "",
       ).trim(),
       initialDiagnosa: String(raw.diagnosa ?? "").trim(),
+      initialPasienId: String(raw.pasien_id ?? "").trim() || null,
+      initialNoRm: String(raw.no_rm ?? raw.rm ?? "").trim() || null,
       tindakanId: tindakanIdForApi,
       initialPemakaianOrderId: linkedOrderId,
       initialAsisten: String(pemakaianModalRow.asisten ?? "").trim(),
@@ -5607,6 +5609,8 @@ export default function TindakanTable({
           initialTindakan={pemakaianModalInitial.initialTindakan}
           initialKelasPembiayaan={pemakaianModalInitial.initialKelasPembiayaan}
           initialDiagnosa={pemakaianModalInitial.initialDiagnosa}
+          initialPasienId={pemakaianModalInitial.initialPasienId}
+          initialNoRm={pemakaianModalInitial.initialNoRm}
           tindakanId={pemakaianModalInitial.tindakanId}
           initialPemakaianOrderId={
             pemakaianModalInitial.initialPemakaianOrderId

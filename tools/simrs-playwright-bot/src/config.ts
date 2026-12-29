@@ -31,6 +31,12 @@ export const config = {
   simrsWebUrl: env("SIMRS_WEB_URL", "http://10.255.200.252/SIMRS/"),
   simrsWebUser: env("SIMRS_WEB_USER"),
   simrsWebPass: env("SIMRS_WEB_PASS"),
+  pacsSynapseUrl: env(
+    "PACS_SYNAPSE_URL",
+    "http://pacs-rssoewandhi.surabaya.go.id",
+  ).replace(/\/$/, ""),
+  pacsSynapseUser: env("PACS_SYNAPSE_USER"),
+  pacsSynapsePass: env("PACS_SYNAPSE_PASS"),
   simrsMockPath: env("SIMRS_GET_PASIEN_MOCK"),
   idikBaseUrl: env("IDIK_BASE_URL", "http://localhost:3000").replace(/\/$/, ""),
   idikUser: env("IDIK_USER"),

@@ -181,9 +181,12 @@ export function renderBotDashboardHtml(): string {
 
     .workflow-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
       margin-bottom: 14px;
+    }
+    @media (max-width: 720px) {
+      .workflow-grid { grid-template-columns: 1fr; }
     }
     .wf-option {
       text-align: left;
@@ -206,6 +209,11 @@ export function renderBotDashboardHtml(): string {
       border-color: var(--accent);
       box-shadow: inset 0 0 0 1px var(--accent);
     }
+    .wf-option.running-now {
+      background: #ecfdf5;
+      border-color: var(--ok);
+      box-shadow: inset 0 0 0 1px var(--ok);
+    }
     .wf-title {
       font-size: 13px;
       font-weight: 700;
@@ -214,6 +222,33 @@ export function renderBotDashboardHtml(): string {
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      width: 100%;
+    }
+    .wf-title-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .wf-check {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent);
+      flex-shrink: 0;
+      pointer-events: none;
+      margin: 0;
+    }
+    .wf-toolbar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .wf-count {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-right: 4px;
     }
     .wf-desc {
       font-size: 11.5px;
@@ -254,6 +289,35 @@ export function renderBotDashboardHtml(): string {
       outline: 2px solid var(--accent);
       outline-offset: 1px;
       border-color: var(--accent);
+    }
+
+    .check-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .check-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      background: var(--surface-muted);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .check-field input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      margin: 0;
     }
 
     .actions {
@@ -473,7 +537,7 @@ export function renderBotDashboardHtml(): string {
     <div class="topbar-inner">
       <div class="brand">
         <h1>Konsol Bot SIMRS — IDIK</h1>
-        <p id="brandSubtitle">Sinkronisasi lokal data SIMRS (read-only) ke IDIK: Master Pasien &amp; Kelas Pembiayaan Cetak SEP</p>
+        <p id="brandSubtitle">Sinkronisasi lokal data SIMRS (read-only) ke IDIK: Master Pasien, Kelas Pembiayaan SEP, Total KRS &amp; Consumable, dan Accession No</p>
       </div>
       <div class="topbar-status">
         <span id="lockBadge" class="status-tag warn hidden">Bot CLI lain sedang aktif</span>
@@ -496,7 +560,7 @@ export function renderBotDashboardHtml(): string {
       <div class="conn-grid">
         <div class="conn-item">
           <div>
-            <div class="conn-name">SIMRS Web (Pasien &amp; Cetak SEP)</div>
+            <div class="conn-name">SIMRS Web (Pasien, SEP, Real Cost &amp; History)</div>
             <div id="urlSimrsWeb" class="conn-url">-</div>
           </div>
           <span id="badgeSimrsWeb" class="badge badge-muted">Belum dicek</span>
@@ -521,21 +585,52 @@ export function renderBotDashboardHtml(): string {
     <section class="card">
       <div class="card-head">
         <h2 class="card-title">Alur &amp; Kontrol Sinkronisasi SIMRS</h2>
+        <div class="wf-toolbar">
+          <span id="wfSelectedCount" class="wf-count">1 alur dipilih</span>
+          <button id="btnSelectAllWf" type="button" class="btn-sm">Pilih Semua</button>
+          <button id="btnResetWf" type="button" class="btn-sm">Reset</button>
+        </div>
       </div>
-      <div class="workflow-grid" role="radiogroup" aria-label="Pilih alur sinkronisasi SIMRS">
-        <button id="wfPasien" type="button" class="wf-option active" data-workflow="pasien-empty">
+      <div class="workflow-grid" role="group" aria-label="Pilih satu atau beberapa alur sinkronisasi SIMRS">
+        <button id="wfPasien" type="button" class="wf-option active" data-workflow="pasien-empty" aria-pressed="true">
           <span class="wf-title">
-            <span>Master Pasien (Demografi Kosong)</span>
+            <span class="wf-title-left">
+              <input id="chkWfPasien" type="checkbox" class="wf-check" checked tabindex="-1" aria-hidden="true" />
+              <span>Master Pasien (Demografi Kosong)</span>
+            </span>
             <span class="badge badge-muted">Menu Pasien</span>
           </span>
           <span class="wf-desc">Isi <code>tgl_lahir</code>, <code>alamat</code>, dan <code>no_telp</code> kosong di Master Pasien IDIK dari SIMRS Web + API getPasien.</span>
         </button>
-        <button id="wfSepKelas" type="button" class="wf-option" data-workflow="tindakan-sep-kelas">
+        <button id="wfSepKelas" type="button" class="wf-option" data-workflow="tindakan-sep-kelas" aria-pressed="false">
           <span class="wf-title">
-            <span>Kelas Pembiayaan Tindakan</span>
+            <span class="wf-title-left">
+              <input id="chkWfSepKelas" type="checkbox" class="wf-check" tabindex="-1" aria-hidden="true" />
+              <span>Kelas Pembiayaan Tindakan</span>
+            </span>
             <span class="badge badge-info">Cetak SEP (SEP_2)</span>
           </span>
           <span class="wf-desc">Isi <code>kelas_pembiayaan</code> kosong di Tindakan IDIK dari menu <strong>Cetak SEP</strong> kolom <strong>Jenis</strong> &amp; <strong>Kelas</strong> (BPJS-PBI / NPBI).</span>
+        </button>
+        <button id="wfRealCostKrs" type="button" class="wf-option" data-workflow="tindakan-realcost-krs" aria-pressed="false">
+          <span class="wf-title">
+            <span class="wf-title-left">
+              <input id="chkWfRealCostKrs" type="checkbox" class="wf-check" tabindex="-1" aria-hidden="true" />
+              <span>Total KRS &amp; Consumable</span>
+            </span>
+            <span class="badge badge-ok">Menu Real Cost</span>
+          </span>
+          <span class="wf-desc">Isi <code>krs</code> (<strong>Total</strong> kolom Biaya) dan <code>consumable</code> (<strong>Total Biaya Farmasi</strong> ruang <strong>CATHLAB</strong>) kosong di Tindakan IDIK.</span>
+        </button>
+        <button id="wfHistoryAccession" type="button" class="wf-option" data-workflow="tindakan-history-accession" aria-pressed="false">
+          <span class="wf-title">
+            <span class="wf-title-left">
+              <input id="chkWfHistoryAccession" type="checkbox" class="wf-check" tabindex="-1" aria-hidden="true" />
+              <span>Accession No (ID Tindakan)</span>
+            </span>
+            <span class="badge badge-warn">History + PACS</span>
+          </span>
+          <span class="wf-desc">Isi <code>accession_no</code> kosong dari <strong>History Pasien</strong> SIMRS + verifikasi ketersediaan foto &amp; cadangan otomatis dari <strong>Synapse PACS</strong> (XA).</span>
         </button>
       </div>
       <div class="controls-row">
@@ -550,6 +645,20 @@ export function renderBotDashboardHtml(): string {
         <div class="field">
           <label for="inpConc">Konkurensi (1–10)</label>
           <input id="inpConc" type="number" min="1" max="10" value="6" />
+        </div>
+        <div id="krsFilterWrap" class="check-group hidden">
+          <label class="check-field" title="Isi kolom krs (Total KRS) yang kosong dari Total kolom Biaya di Real Cost.">
+            <input id="chkIncludeKrs" type="checkbox" checked />
+            <span>Total KRS (<code>krs</code>)</span>
+          </label>
+          <label class="check-field" title="Isi kolom consumable yang kosong dari Data Kamar ruang CATHLAB tab Obat Farmasi (Total Biaya Farmasi).">
+            <input id="chkIncludeConsumable" type="checkbox" checked />
+            <span>Consumable (Farmasi CATHLAB)</span>
+          </label>
+          <label class="check-field" title="Khusus Total KRS: lewati pasien yang belum punya tanggal KRS agar biaya parsial selama masih dirawat tidak tersimpan.">
+            <input id="chkOnlyDischarged" type="checkbox" checked />
+            <span>KRS hanya sudah pulang</span>
+          </label>
         </div>
         <div class="actions">
           <button id="btnDryRun" type="button" class="btn-dry">Jalankan Dry-Run</button>
@@ -645,9 +754,24 @@ export function renderBotDashboardHtml(): string {
   </main>
 
   <script>
+    const WORKFLOW_ORDER = [
+      "pasien-empty",
+      "tindakan-sep-kelas",
+      "tindakan-realcost-krs",
+      "tindakan-history-accession",
+    ];
+    const WORKFLOW_ITEMS = [
+      { id: "pasien-empty", btn: "wfPasien", chk: "chkWfPasien", label: "Master Pasien (Demografi Kosong)" },
+      { id: "tindakan-sep-kelas", btn: "wfSepKelas", chk: "chkWfSepKelas", label: "Kelas Pembiayaan Tindakan (SEP)" },
+      { id: "tindakan-realcost-krs", btn: "wfRealCostKrs", chk: "chkWfRealCostKrs", label: "Total KRS & Consumable" },
+      { id: "tindakan-history-accession", btn: "wfHistoryAccession", chk: "chkWfHistoryAccession", label: "Accession No (History + PACS)" },
+    ];
+
     const state = {
       workflow: "pasien-empty",
-      selectedWorkflow: "pasien-empty",
+      selectedWorkflows: ["pasien-empty"],
+      queue: ["pasien-empty"],
+      queueIndex: 0,
       status: "idle",
       mode: "dry-run",
       source: "ui",
@@ -663,26 +787,81 @@ export function renderBotDashboardHtml(): string {
     };
 
     function activeStatsWorkflow() {
-      return (state.stats && state.stats.workflow) || state.workflow || state.selectedWorkflow || "pasien-empty";
+      return (
+        (state.stats && state.stats.workflow) ||
+        state.workflow ||
+        state.selectedWorkflows[0] ||
+        "pasien-empty"
+      );
+    }
+
+    function toggleWorkflow(wfId) {
+      const idx = state.selectedWorkflows.indexOf(wfId);
+      if (idx >= 0) {
+        if (state.selectedWorkflows.length === 1) return;
+        state.selectedWorkflows.splice(idx, 1);
+      } else {
+        state.selectedWorkflows.push(wfId);
+      }
+      state.selectedWorkflows.sort(
+        (a, b) => WORKFLOW_ORDER.indexOf(a) - WORKFLOW_ORDER.indexOf(b)
+      );
+      renderWorkflowPicker();
+      if (!state.stats) renderStats();
     }
 
     function renderWorkflowPicker() {
       const runningViaUi = state.status === "running" && state.source !== "cli";
       const extLocked = Boolean(state.externalLock && state.externalLock.locked && !runningViaUi);
       const anyRunning = runningViaUi || extLocked;
-      const sel = state.selectedWorkflow;
-      $("wfPasien").classList.toggle("active", sel === "pasien-empty");
-      $("wfSepKelas").classList.toggle("active", sel === "tindakan-sep-kelas");
-      $("wfPasien").disabled = anyRunning;
-      $("wfSepKelas").disabled = anyRunning;
+      const selectedSet = new Set(state.selectedWorkflows);
+
+      for (const item of WORKFLOW_ITEMS) {
+        const isSelected = selectedSet.has(item.id);
+        const isRunningThis = runningViaUi && state.workflow === item.id;
+        const btn = $(item.btn);
+        const chk = $(item.chk);
+        btn.classList.toggle("active", isSelected);
+        btn.classList.toggle("running-now", isRunningThis);
+        btn.setAttribute("aria-pressed", isSelected ? "true" : "false");
+        btn.disabled = anyRunning;
+        chk.checked = isSelected;
+      }
+
+      const count = state.selectedWorkflows.length;
+      $("wfSelectedCount").textContent =
+        count > 1 ? count + " alur dipilih (berurutan)" : count + " alur dipilih";
+      $("btnSelectAllWf").disabled = anyRunning || count === WORKFLOW_ORDER.length;
+      $("btnResetWf").disabled = anyRunning || (count === 1 && state.selectedWorkflows[0] === "pasien-empty");
+
+      const hasKrs = selectedSet.has("tindakan-realcost-krs");
+      $("krsFilterWrap").classList.toggle("hidden", !hasKrs);
+      $("chkIncludeKrs").disabled = anyRunning;
+      $("chkIncludeConsumable").disabled = anyRunning;
+      $("chkOnlyDischarged").disabled = anyRunning || !$("chkIncludeKrs").checked;
+
+      const hasPasien = selectedSet.has("pasien-empty");
+      const hasTindakan = state.selectedWorkflows.some((w) => w !== "pasien-empty");
       $("lblLimit").textContent =
-        sel === "tindakan-sep-kelas" ? "Batas Tindakan (0 = semua)" : "Batas Pasien (0 = semua)";
+        hasPasien && hasTindakan
+          ? "Batas Baris / Alur (0 = semua)"
+          : hasPasien
+            ? "Batas Pasien (0 = semua)"
+            : "Batas Tindakan (0 = semua)";
     }
 
     const $ = (id) => document.getElementById(id);
 
     function fmtNum(n) {
       return Number(n || 0).toLocaleString("id-ID");
+    }
+
+    function fmtRpCompact(n) {
+      const val = Number(n || 0);
+      if (!Number.isFinite(val) || val <= 0) return "Rp 0";
+      if (val >= 1e9) return "Rp " + (val / 1e9).toFixed(2).replace(".", ",") + " M";
+      if (val >= 1e6) return "Rp " + (val / 1e6).toFixed(1).replace(".", ",") + " jt";
+      return "Rp " + Math.round(val).toLocaleString("id-ID");
     }
 
     function esc(str) {
@@ -750,7 +929,12 @@ export function renderBotDashboardHtml(): string {
       if (runningViaUi) {
         runBadge.classList.add("running");
         runDot.classList.add("pulse");
-        runText.textContent = state.mode === "write" ? "Berjalan (Write)" : "Berjalan (Dry-Run)";
+        const queueSuffix =
+          state.queue && state.queue.length > 1
+            ? " · Alur " + (state.queueIndex + 1) + "/" + state.queue.length
+            : "";
+        runText.textContent =
+          (state.mode === "write" ? "Berjalan (Write)" : "Berjalan (Dry-Run)") + queueSuffix;
       } else if (extLocked) {
         runBadge.classList.add("running");
         runDot.classList.add("pulse");
@@ -819,11 +1003,26 @@ export function renderBotDashboardHtml(): string {
       const s = state.stats;
       const wf = activeStatsWorkflow();
       const isSep = wf === "tindakan-sep-kelas";
-      const unit = isSep ? "tindakan" : "pasien";
+      const isKrs = wf === "tindakan-realcost-krs";
+      const isAcc = wf === "tindakan-history-accession";
+      const isTindakan = isSep || isKrs || isAcc;
+      const unit = isTindakan ? "tindakan" : "pasien";
 
-      $("kpiMasterLabel").textContent = isSep ? "Tindakan IDIK" : "Master Pasien IDIK";
-      $("kpiFoundLabel").textContent = isSep ? "SEP Ditemukan" : "Ditemukan di SIMRS";
-      $("kpiFieldsLabel").textContent = isSep ? "Jenis Pembiayaan (SEP)" : "Field Terisi";
+      $("kpiMasterLabel").textContent = isTindakan ? "Tindakan IDIK" : "Master Pasien IDIK";
+      $("kpiFoundLabel").textContent = isSep
+        ? "SEP Ditemukan"
+        : isKrs
+          ? "Real Cost Ditemukan"
+          : isAcc
+            ? "CATHLAB Ditemukan"
+            : "Ditemukan di SIMRS";
+      $("kpiFieldsLabel").textContent = isSep
+        ? "Jenis Pembiayaan (SEP)"
+        : isKrs
+          ? "KRS & Consumable Terisi"
+          : isAcc
+            ? "Accession No (PACS)"
+            : "Field Terisi";
 
       if (!s) {
         $("progressLabel").textContent = "0 / 0 " + unit + " diproses";
@@ -839,10 +1038,24 @@ export function renderBotDashboardHtml(): string {
 
       $("kpiMaster").textContent = fmtNum(s.masterTotal);
       $("kpiIncomplete").textContent =
-        (isSep ? "Kelas pembiayaan kosong: " : "Belum lengkap: ") + fmtNum(s.incompleteTotal);
+        (isSep
+          ? "Kelas pembiayaan kosong: "
+          : isKrs
+            ? "KRS / Consumable kosong: "
+            : isAcc
+              ? "Accession No kosong: "
+              : "Belum lengkap: ") +
+        fmtNum(s.incompleteTotal);
       $("kpiFound").textContent = fmtNum(s.simrsFound);
       $("kpiNotFound").textContent =
-        (isSep ? "Tidak ada SEP: " : "Tidak ditemukan: ") + fmtNum(s.simrsNotFound);
+        (isSep
+          ? "Tidak ada SEP: "
+          : isKrs
+            ? "Tidak ada pendaftaran RI: "
+            : isAcc
+              ? "Pasien tidak ada di History: "
+              : "Tidak ditemukan: ") +
+        fmtNum(s.simrsNotFound);
 
       if (state.mode === "write") {
         $("kpiPatchedLabel").textContent = "Tersimpan ke IDIK";
@@ -852,10 +1065,17 @@ export function renderBotDashboardHtml(): string {
         $("kpiPatched").textContent = fmtNum(s.readyToPatch);
       }
       $("kpiNoNew").textContent =
-        (isSep ? "Jenis SEP kosong: " : "Kosong di SIMRS: ") + fmtNum(s.noNewData);
+        (isSep
+          ? "Jenis SEP kosong: "
+          : isKrs
+            ? "Belum KRS / tanpa CATHLAB: "
+            : isAcc
+              ? "Tanpa CATHLAB / tab Tindakan kosong: "
+              : "Kosong di SIMRS: ") +
+        fmtNum(s.noNewData);
       $("kpiFailed").textContent = fmtNum(s.failed);
       $("kpiUnlinked").textContent =
-        (isSep ? "No. RM unik dicek: " : "RM tindakan tanpa master: ") +
+        (isTindakan ? "No. RM unik dicek: " : "RM tindakan tanpa master: ") +
         fmtNum(s.unlinkedTindakanRms);
 
       if (isSep) {
@@ -869,6 +1089,64 @@ export function renderBotDashboardHtml(): string {
           fmtNum(pb.npbi) +
           " · Lainnya " +
           fmtNum(pb.umum + pb.asuransi);
+      } else if (isKrs) {
+        const kb = s.krsBreakdown || {
+          totalRpSum: 0,
+          belumKrs: 0,
+          zeroOrEmpty: 0,
+          countWithValue: 0,
+          consumableRpSum: 0,
+          consumableCount: 0,
+          noCathlabRoom: 0,
+        };
+        const krsCount = Number(kb.countWithValue || 0);
+        const consCount = Number(kb.consumableCount || 0);
+        $("kpiFieldsTotal").textContent = fmtNum(krsCount + consCount);
+        $("kpiFieldsDetail").textContent =
+          "KRS " +
+          fmtNum(krsCount) +
+          " (" +
+          fmtRpCompact(kb.totalRpSum || 0) +
+          ") · Cons " +
+          fmtNum(consCount) +
+          " (" +
+          fmtRpCompact(kb.consumableRpSum || 0) +
+          ")";
+      } else if (isAcc) {
+        const ab = s.accessionBreakdown || {
+          withPacsLink: 0,
+          withoutPacsLink: 0,
+          noCathlabRoom: 0,
+          noTindakanRow: 0,
+          pacsIndexTotal: 0,
+          pacsPhotoFound: 0,
+          pacsPhotoMissing: 0,
+          pacsFallbackResolved: 0,
+        };
+        const totalAcc = Number(ab.withPacsLink || 0) + Number(ab.withoutPacsLink || 0);
+        $("kpiFieldsTotal").textContent = fmtNum(totalAcc);
+        if (Number(ab.pacsIndexTotal || 0) > 0) {
+          const fbText =
+            Number(ab.pacsFallbackResolved || 0) > 0
+              ? " · Fallback PACS " + fmtNum(ab.pacsFallbackResolved)
+              : "";
+          $("kpiFieldsDetail").textContent =
+            "Foto PACS " +
+            fmtNum(ab.pacsPhotoFound || 0) +
+            " · Belum di PACS " +
+            fmtNum(ab.pacsPhotoMissing || 0) +
+            fbText +
+            " · Tanpa CATHLAB " +
+            fmtNum(ab.noCathlabRoom);
+        } else {
+          $("kpiFieldsDetail").textContent =
+            "Dengan PACS " +
+            fmtNum(ab.withPacsLink) +
+            " · Non-PACS " +
+            fmtNum(ab.withoutPacsLink) +
+            " · Tanpa CATHLAB " +
+            fmtNum(ab.noCathlabRoom);
+        }
       } else {
         const f = s.filledFields || { tanggalLahir: 0, alamat: 0, noHP: 0 };
         const fieldsSum = f.tanggalLahir + f.alamat + f.noHP;
@@ -980,9 +1258,13 @@ export function renderBotDashboardHtml(): string {
       const res = await fetch("/api/state");
       const data = await res.json();
       const wf = data.workflow || (data.stats && data.stats.workflow) || "pasien-empty";
+      const initialQueue =
+        Array.isArray(data.queue) && data.queue.length > 0 ? data.queue : [wf];
       Object.assign(state, {
         workflow: wf,
-        selectedWorkflow: wf,
+        selectedWorkflows: [...initialQueue],
+        queue: [...initialQueue],
+        queueIndex: Number(data.queueIndex || 0),
         status: data.status,
         mode: data.mode,
         source: data.source || "ui",
@@ -1003,22 +1285,71 @@ export function renderBotDashboardHtml(): string {
     }
 
     async function startJob(dryRun) {
-      const workflow = state.selectedWorkflow;
+      const workflows = [...state.selectedWorkflows];
+      if (workflows.length === 0) {
+        state.error = "Pilih minimal satu alur sinkronisasi.";
+        renderStatus();
+        return;
+      }
       const limit = Number($("inpLimit").value || 0);
       const offset = Number($("inpOffset").value || 0);
       const concurrency = Number($("inpConc").value || 6);
+      const onlyDischarged = Boolean($("chkOnlyDischarged").checked);
+      const includeKrs = Boolean($("chkIncludeKrs").checked);
+      const includeConsumable = Boolean($("chkIncludeConsumable").checked);
+      if (workflows.includes("tindakan-realcost-krs") && !includeKrs && !includeConsumable) {
+        state.error = "Pilih minimal satu target: Total KRS (krs) atau Consumable (Farmasi CATHLAB).";
+        renderStatus();
+        return;
+      }
       if (!dryRun) {
-        const confirmMsg =
-          workflow === "tindakan-sep-kelas"
-            ? "Simpan kelas_pembiayaan kosong pada data Tindakan IDIK dari menu Cetak SEP (SEP_2) SIMRS? Data yang sudah terisi tidak akan ditimpa."
-            : "Simpan data tgl_lahir, alamat, dan no_telp yang kosong dari SIMRS ke master pasien IDIK? Data yang sudah terisi tidak akan ditimpa.";
+        const realCostTargets = [
+          includeKrs ? "Total KRS (krs)" : "",
+          includeConsumable ? "Consumable (Farmasi CATHLAB)" : "",
+        ].filter(Boolean).join(" dan ");
+        let confirmMsg = "";
+        if (workflows.length > 1) {
+          const labels = workflows.map((wfId) => {
+            const found = WORKFLOW_ITEMS.find((x) => x.id === wfId);
+            return "- " + (found ? found.label : wfId);
+          });
+          confirmMsg =
+            "Jalankan Write (Simpan ke IDIK) untuk " +
+            workflows.length +
+            " alur secara berurutan?\n\n" +
+            labels.join("\n") +
+            "\n\nData yang sudah terisi tidak akan ditimpa.";
+            " alur secara berurutan?\\n\\n" +
+            labels.join("\\n") +
+            "\\n\\nData yang sudah terisi tidak akan ditimpa.";
+        } else {
+          const workflow = workflows[0];
+          confirmMsg =
+            workflow === "tindakan-sep-kelas"
+              ? "Simpan kelas_pembiayaan kosong pada data Tindakan IDIK dari menu Cetak SEP (SEP_2) SIMRS? Data yang sudah terisi tidak akan ditimpa."
+              : workflow === "tindakan-realcost-krs"
+                ? "Simpan " + realCostTargets + " yang kosong pada data Tindakan IDIK dari menu Real Cost SIMRS? Data yang sudah terisi tidak akan ditimpa."
+                : workflow === "tindakan-history-accession"
+                  ? "Simpan accession_no kosong pada data Tindakan IDIK dari ID Tindakan ruang CATHLAB di menu History Pasien SIMRS? Data yang sudah terisi tidak akan ditimpa."
+                  : "Simpan data tgl_lahir, alamat, dan no_telp yang kosong dari SIMRS ke master pasien IDIK? Data yang sudah terisi tidak akan ditimpa.";
+        }
         const ok = confirm(confirmMsg);
         if (!ok) return;
       }
       const res = await fetch("/api/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workflow, dryRun, limit, offset, concurrency }),
+        body: JSON.stringify({
+          workflow: workflows[0],
+          workflows,
+          dryRun,
+          limit,
+          offset,
+          concurrency,
+          onlyDischarged,
+          includeKrs,
+          includeConsumable,
+        }),
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
@@ -1027,16 +1358,21 @@ export function renderBotDashboardHtml(): string {
       }
     }
 
-    $("wfPasien").addEventListener("click", () => {
-      state.selectedWorkflow = "pasien-empty";
+    $("wfPasien").addEventListener("click", () => toggleWorkflow("pasien-empty"));
+    $("wfSepKelas").addEventListener("click", () => toggleWorkflow("tindakan-sep-kelas"));
+    $("wfRealCostKrs").addEventListener("click", () => toggleWorkflow("tindakan-realcost-krs"));
+    $("wfHistoryAccession").addEventListener("click", () => toggleWorkflow("tindakan-history-accession"));
+    $("btnSelectAllWf").addEventListener("click", () => {
+      state.selectedWorkflows = [...WORKFLOW_ORDER];
       renderWorkflowPicker();
       if (!state.stats) renderStats();
     });
-    $("wfSepKelas").addEventListener("click", () => {
-      state.selectedWorkflow = "tindakan-sep-kelas";
+    $("btnResetWf").addEventListener("click", () => {
+      state.selectedWorkflows = ["pasien-empty"];
       renderWorkflowPicker();
       if (!state.stats) renderStats();
     });
+    $("chkIncludeKrs").addEventListener("change", renderWorkflowPicker);
 
     $("btnDryRun").addEventListener("click", () => startJob(true));
     $("btnWrite").addEventListener("click", () => startJob(false));
@@ -1090,10 +1426,8 @@ export function renderBotDashboardHtml(): string {
         const wf = msg.workflow || (msg.stats && msg.stats.workflow) || state.workflow;
         Object.assign(state, {
           workflow: wf,
-          selectedWorkflow:
-            msg.status === "running" || (msg.externalLock && msg.externalLock.locked)
-              ? wf
-              : state.selectedWorkflow,
+          queue: Array.isArray(msg.queue) && msg.queue.length > 0 ? msg.queue : state.queue,
+          queueIndex: typeof msg.queueIndex === "number" ? msg.queueIndex : state.queueIndex,
           status: msg.status,
           mode: msg.mode,
           source: msg.source || "cli",
@@ -1113,7 +1447,12 @@ export function renderBotDashboardHtml(): string {
       } else if (msg.type === "status") {
         if (msg.workflow) {
           state.workflow = msg.workflow;
-          state.selectedWorkflow = msg.workflow;
+        }
+        if (Array.isArray(msg.queue) && msg.queue.length > 0) {
+          state.queue = msg.queue;
+        }
+        if (typeof msg.queueIndex === "number") {
+          state.queueIndex = msg.queueIndex;
         }
         state.status = msg.status;
         state.mode = msg.mode;

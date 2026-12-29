@@ -587,6 +587,7 @@ export function DoctorCombobox({
             <ul
               id={listboxId}
               role="listbox"
+              data-doctor-combobox-portal="true"
               style={{
                 position: "fixed",
                 top: dropdownPos.top,
@@ -598,7 +599,7 @@ export function DoctorCombobox({
                 skipBlurRef.current = true;
               }}
               className={cn(
-                "max-h-56 overflow-auto rounded-lg border py-1 shadow-2xl animate-in fade-in zoom-in-95 duration-100",
+                "pointer-events-auto max-h-56 overflow-auto rounded-lg border py-1 shadow-2xl animate-in fade-in zoom-in-95 duration-100",
                 isLight
                   ? "border-slate-300 bg-white text-slate-900 shadow-slate-900/20"
                   : "border-cyan-500/40 bg-[#0a1628] text-white shadow-cyan-950/60",
@@ -658,6 +659,7 @@ export function DoctorCombobox({
       {open && !loading && options.length === 0 && dropdownPos && typeof document !== "undefined"
         ? createPortal(
             <p
+              data-doctor-combobox-portal="true"
               style={{
                 position: "fixed",
                 top: dropdownPos.top,
@@ -666,7 +668,7 @@ export function DoctorCombobox({
                 zIndex: 100050,
               }}
               className={cn(
-                "rounded-lg border px-3 py-2 text-xs shadow-xl",
+                "pointer-events-auto rounded-lg border px-3 py-2 text-xs shadow-xl",
                 isLight
                   ? "border-slate-300 bg-white text-slate-800"
                   : "border-white/15 bg-[#0a1628] text-white/85",

@@ -86,6 +86,117 @@ function coerceJenisPembiayaan(
   return "Umum";
 }
 
+function parseSimrsKelasPerawatan(
+  rawKelas: string | undefined,
+  rawPembiayaan?: string,
+  rawCaraBayar?: string,
+): Pasien["kelasPerawatan"] | null {
+  const sources = [rawKelas, rawPembiayaan, rawCaraBayar]
+    .map((s) => String(s ?? "").trim().toUpperCase())
+    .filter(Boolean);
+
+  for (const s of sources) {
+    if (
+      /\bKELAS\s*(?:1|I)\b/.test(s) ||
+      /\bNPBI\s*1\b/.test(s) ||
+      /\bVIP\b/.test(s) ||
+      /\bUTAMA\b/.test(s)
+    ) {
+      return "Kelas 1";
+    }
+    if (/\bKELAS\s*(?:2|II)\b/.test(s) || /\bNPBI\s*2\b/.test(s)) {
+      return "Kelas 2";
+    }
+    if (/\bKELAS\s*(?:3|III)\b/.test(s) || /\bNPBI\s*3\b/.test(s)) {
+      return "Kelas 3";
+    }
+  }
+  return null;
+}
+
+function mapSimrsBillingToForm(
+  simrs: Record<string, any>,
+  fallbackKelas: Pasien["kelasPerawatan"],
+): {
+  jenisPembiayaan?: Pasien["jenisPembiayaan"];
+  kelasPerawatan?: Pasien["kelasPerawatan"];
+  asuransi?: string;
+} {
+  const pembiayaanRaw = String(simrs.pembiayaan ?? "").trim();
+  const caraBayarRaw = String(simrs.cara_bayar ?? "").trim();
+  const jenisPasienRaw = String(simrs.jenis_pasien ?? "").trim();
+  const kelasRaw = String(simrs.kelas_terakhir ?? "").trim();
+
+  const combined = `${pembiayaanRaw} ${caraBayarRaw} ${jenisPasienRaw}`
+    .trim()
+    .toUpperCase();
+  if (!combined) {
+    const parsedKelas = parseSimrsKelasPerawatan(kelasRaw);
+    return parsedKelas ? { kelasPerawatan: parsedKelas } : {};
+  }
+
+  const parsedKelas =
+    parseSimrsKelasPerawatan(kelasRaw, pembiayaanRaw, caraBayarRaw) ||
+    fallbackKelas;
+
+  if (
+    combined.includes("NON PBI") ||
+    combined.includes("NPBI") ||
+    combined.includes("MANDIRI") ||
+    combined.includes("PPU")
+  ) {
+    return {
+      jenisPembiayaan: "NPBI",
+      kelasPerawatan: parsedKelas,
+      asuransi: "",
+    };
+  }
+
+  if (
+    combined.includes("UMUM") ||
+    combined.includes("PRIBADI")
+  ) {
+    return {
+      jenisPembiayaan: "Umum",
+      kelasPerawatan: parsedKelas,
+      asuransi: "",
+    };
+  }
+
+  if (
+    combined.includes("JKK") ||
+    combined.includes("JASA RAHARJA") ||
+    combined.includes("BPJS TK") ||
+    combined.includes("KETENAGAKERJAAN") ||
+    combined.includes("ASURANSI") ||
+    combined.includes("ADMEDIKA") ||
+    combined.includes("INHEALTH") ||
+    combined.includes("PIUTANG")
+  ) {
+    return {
+      jenisPembiayaan: "Asuransi",
+      kelasPerawatan: parsedKelas,
+      asuransi: caraBayarRaw || pembiayaanRaw || jenisPasienRaw,
+    };
+  }
+
+  if (
+    combined.includes("PBI") ||
+    combined.includes("JAMKESDA") ||
+    combined.includes("KIS") ||
+    combined.includes("JKN") ||
+    combined.includes("BPJS")
+  ) {
+    return {
+      jenisPembiayaan: "BPJS",
+      kelasPerawatan: "Kelas 3",
+      asuransi: "",
+    };
+  }
+
+  return {};
+}
+
 function patientToFormFields(p: Pasien): Omit<Pasien, "id"> {
   const jenisPembiayaan = coerceJenisPembiayaan(p.jenisPembiayaan);
   const kelasPerawatan = coerceKelasPerawatan(p.kelasPerawatan);
@@ -212,7 +323,130 @@ async function fetchPasienSimrs(rm: string): Promise<any | null> {
     }
   };
 
+  const siirsGatewayOrigins = (() => {
+    try {
+      const custom = (localStorage.getItem("SIIRS_BDRS_API_URL") || "").trim();
+      if (custom) {
+        return [custom.replace(/\/api\/(bdrs|simrs)\/?$/i, "").replace(/\/+$/, "")];
+      }
+    } catch {
+      // ignore storage errors
+    }
+    const envOrigin = (
+      process.env.NEXT_PUBLIC_SIIRS_GATEWAY_URL ||
+      "http://127.0.0.1:3300"
+    ).replace(/\/+$/, "");
+    return envOrigin === "http://127.0.0.1:3300"
+      ? [envOrigin, "http://localhost:3300"]
+      : [envOrigin];
+  })();
+  const siirsGatewayOrigin = siirsGatewayOrigins[0];
+
+  const trySiirsGateway = async (): Promise<
+    { kind: "found"; data: any } | { kind: "not_found" } | null
+  > => {
+    const headers: Record<string, string> = {};
+    try {
+      const token = (localStorage.getItem("SIIRS_GATEWAY_TOKEN") || "").trim();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+        headers["X-Gateway-Token"] = token;
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    for (const origin of siirsGatewayOrigins) {
+      const gwUrl = `${origin}/api/simrs/pasien/${encodeURIComponent(rm)}?history=1&limit=5`;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
+      try {
+        const res = await fetch(gwUrl, { headers, signal: controller.signal });
+        clearTimeout(timeoutId);
+        const body = await res.json().catch(() => null);
+        if (res.ok && body?.found && body?.data) {
+          const d = body.data;
+          console.log(
+            "%c✅ SIIRS Local Gateway Fetch Success!",
+            "color: lime; font-weight: bold",
+            d.nama || d.name,
+            `(${origin})`,
+          );
+          return {
+            kind: "found",
+            data: {
+              norm: String(d.norm || d.pasien_norm || rm).trim(),
+              norm_asli: String(d.norm_asli || d.norm || rm).trim(),
+              nama: String(d.nama || d.name || d.pasien_nama || "").trim(),
+              jenkel: String(d.jenkel || d.jk || d.pasien_kelamin || "").trim(),
+              tgl_lhr: String(
+                d.tgl_lhr || d.tglLahirIso || d.tglLahir || d.pasien_tanggallahir || "",
+              ).trim(),
+              alamat: String(d.alamat || d.alamatLengkap || d.pasien_alamat || "").trim(),
+              kota: String(d.kota || "").trim(),
+              alamat_lengkap: String(d.alamat_lengkap || d.alamatLengkap || "").trim(),
+              no_hp: String(d.no_hp || d.pasien_nohp || "").trim(),
+              no_telp: String(d.no_telp || d.pasien_notelp || "").trim(),
+              noTelp: String(d.noTelp || d.no_hp || d.no_telp || "").trim(),
+              jenis_pasien: String(d.jenis_pasien || "").trim(),
+              cara_bayar: String(d.cara_bayar || "").trim(),
+              pembiayaan: String(d.pembiayaan || "").trim(),
+              kelas_terakhir: String(d.kelas_terakhir || "").trim(),
+              dpjp: String(d.dpjp || "").trim(),
+              source: String(d.source || body.source || "").trim(),
+            },
+          };
+        }
+        if (res.status === 404 && body && body.found === false && !body.error) {
+          return { kind: "not_found" };
+        }
+      } catch (gwErr) {
+        clearTimeout(timeoutId);
+        console.warn(`SIIRS Gateway (${origin}) gagal:`, gwErr);
+      }
+    }
+    return null;
+  };
+
+  const isSimrsIncomplete = (d: any): boolean => {
+    if (!d) return true;
+    const hasHp = Boolean(String(d.no_hp || d.no_telp || d.noTelp || "").trim());
+    const hasBilling = Boolean(
+      String(d.pembiayaan || d.cara_bayar || d.jenis_pasien || "").trim(),
+    );
+    const hasKelas = Boolean(String(d.kelas_terakhir || "").trim());
+    return !hasHp || !hasBilling || !hasKelas;
+  };
+
   try {
+    // 0) Prioritas pertama (sama seperti SIIRS): Local Bridge / Gateway di 127.0.0.1:3300
+    const fromSiirsGw = await trySiirsGateway();
+    if (fromSiirsGw?.kind === "found") {
+      if (!isSimrsIncomplete(fromSiirsGw.data)) {
+        return fromSiirsGw.data;
+      }
+      // Jika data dari gateway masih belum lengkap (mis. fallback BDRS), lengkapi via server SIMRS History (10.255.200.252)
+      try {
+        const enrichRes = await fetch(
+          `/api/pasien/simrs?noRm=${encodeURIComponent(rm)}`,
+        );
+        if (enrichRes.ok) {
+          const enrichJson = (await enrichRes.json().catch(() => null)) as {
+            ok?: boolean;
+            status?: string;
+            data?: any;
+          } | null;
+          if (enrichJson?.ok && enrichJson?.status === "Ok" && enrichJson.data) {
+            return { ...fromSiirsGw.data, ...enrichJson.data };
+          }
+        }
+      } catch {
+        // Tetap gunakan data dasar dari gateway
+      }
+      return fromSiirsGw.data;
+    }
+    if (fromSiirsGw?.kind === "not_found") return null;
+
     const res = await fetch(
       `/api/pasien/simrs?noRm=${encodeURIComponent(rm)}`,
     );
@@ -263,15 +497,11 @@ async function fetchPasienSimrs(rm: string): Promise<any | null> {
     if (isTunnelHint || isTimeout) {
       throw new Error(
         (isTunnelHint
-          ? "SIMRS origin/tunnel putus (sering HTTP 530 di Cloudflare).\n\n"
+          ? "Gateway API SIMRS belum aktif atau tunnel putus.\n\n"
           : "Koneksi ke SIMRS timeout.\n\n") +
-          "Penyebab: Vercel/hostname publik tidak sampai ke getPasien LAN " +
-          `(${lanBase}), sementara IP LAN bisa tetap sehat.\n\n` +
-          "Solusi:\n" +
-          "1. Perbaiki Cloudflare Tunnel → http://10.250.10.107 (docs/simrs-tunnel.md).\n" +
-          "2. Set SIMRS_API_URL & NEXT_PUBLIC_SIMRS_API_URL ke HTTPS tunnel, redeploy.\n" +
-          "3. Di PC LAN: buka idik localhost, atau izinkan Insecure Content agar fallback LAN jalan.\n" +
-          "4. Cadangan: tools/simrs-playwright-bot (npm run add-pasien -- --norm … --write).",
+          "Solusi (sama seperti SIIRS):\n" +
+          `1. Jalankan JALANKAN_SIIRS.bat di PC jaringan RS agar Local Bridge (${siirsGatewayOrigin}) aktif.\n` +
+          "2. Atau perbaiki Cloudflare Tunnel → http://10.250.10.107 (docs/simrs-tunnel.md).",
       );
     }
 
@@ -508,16 +738,24 @@ export default function TambahPasienQuickModal({
                 setMatchedPatient(null);
                 setSimrsMatched(true);
                 setRmLookupStatus({ kind: "ok_simrs" });
-                const alamatFull = [simrs.alamat, simrs.kota].filter(Boolean).join(", ");
+                const alamatJoined = [simrs.alamat, simrs.kota].filter(Boolean).join(", ");
+                const alamatFull = String(simrs.alamat_lengkap || "").trim() || alamatJoined;
+                const noHpSimrs = cleanNoHp(simrs.no_hp || simrs.no_telp || simrs.noTelp);
 
                 setFormData((prev) => {
                   if (prev.noRM.trim() === lookupRm) {
+                    const billing = mapSimrsBillingToForm(simrs, prev.kelasPerawatan);
                     return {
                       ...prev,
                       nama: normalizeNamaPasienInput(simrs.nama || ""),
                       jenisKelamin: String(simrs.jenkel).toUpperCase().startsWith("P") ? "P" : "L",
                       tanggalLahir: formatTanggalLahirFromDb(simrs.tgl_lhr || ""),
                       alamat: alamatFull || prev.alamat,
+                      noHP: noHpSimrs || prev.noHP,
+                      jenisPembiayaan: billing.jenisPembiayaan ?? prev.jenisPembiayaan,
+                      kelasPerawatan: billing.kelasPerawatan ?? prev.kelasPerawatan,
+                      asuransi:
+                        billing.asuransi !== undefined ? billing.asuransi : prev.asuransi,
                     };
                   }
                   return prev;
@@ -529,7 +767,7 @@ export default function TambahPasienQuickModal({
                 setRmLookupStatus({ kind: "not_found" });
               }
             } catch (simrsErr: any) {
-              console.error("SIMRS Lookup Error:", simrsErr);
+              console.warn("SIMRS Lookup Error:", simrsErr?.message || simrsErr);
               const status = classifySimrsLookupError(simrsErr?.message || String(simrsErr));
               setRmLookupStatus(status);
               if (formData.noRM.trim() === lookupRm) {
@@ -774,7 +1012,18 @@ export default function TambahPasienQuickModal({
             "p-0 border-none bg-transparent shadow-none max-w-[min(44rem,96vw)] w-full",
           )}
           onPointerDownOutside={(e) => {
+            const target = e.target as HTMLElement | null;
+            if (target?.closest?.('[data-doctor-combobox-portal="true"]')) {
+              e.preventDefault();
+              return;
+            }
             if (isDirty) e.preventDefault();
+          }}
+          onInteractOutside={(e) => {
+            const target = e.target as HTMLElement | null;
+            if (target?.closest?.('[data-doctor-combobox-portal="true"]')) {
+              e.preventDefault();
+            }
           }}
           onEscapeKeyDown={(e) => {
             if (isDirty) e.preventDefault();
@@ -1072,7 +1321,7 @@ export default function TambahPasienQuickModal({
                       {rmLookupStatus.kind === "ok_local" &&
                         "Sukses — data dari master lokal"}
                       {rmLookupStatus.kind === "ok_simrs" &&
-                        "Sukses — data dari SIMRS getPasien"}
+                        "Sukses — data dari SIMRS"}
                       {rmLookupStatus.kind === "not_found" &&
                         "SIMRS: data pasien tidak ditemukan (404)"}
                       {rmLookupStatus.kind === "disconnected" &&
@@ -1157,15 +1406,6 @@ export default function TambahPasienQuickModal({
               </div>
 
               <InputField
-                label="No. HP"
-                name="noHP"
-                value={formData.noHP}
-                onChange={handleChange}
-                placeholder="08xxxxxxxxxx (opsional)"
-                isDark={isDark}
-                autoComplete="tel"
-              />
-              <InputField
                 label="Alamat"
                 name="alamat"
                 value={formData.alamat}
@@ -1174,6 +1414,15 @@ export default function TambahPasienQuickModal({
                 required
                 isDark={isDark}
                 autoComplete="street-address"
+              />
+              <InputField
+                label="No. HP"
+                name="noHP"
+                value={formData.noHP}
+                onChange={handleChange}
+                placeholder="08xxxxxxxxxx (opsional)"
+                isDark={isDark}
+                autoComplete="tel"
               />
 
               <div>

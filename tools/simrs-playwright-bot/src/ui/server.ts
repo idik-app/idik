@@ -16,6 +16,8 @@ import {
   type FillEmptyStats,
 } from "../workflows/fill-empty.js";
 import { runFillKelasPembiayaan } from "../workflows/fill-kelas-pembiayaan.js";
+import { runFillKrs } from "../workflows/fill-krs.js";
+import { runFillAccession } from "../workflows/fill-accession.js";
 import { renderBotDashboardHtml } from "./dashboardHtml.js";
 
 type UiRunStatus = "idle" | "running" | "done" | "aborted" | "error";
@@ -28,6 +30,8 @@ type LogEntry = {
 
 type UiState = {
   workflow: BotWorkflowId;
+  queue: BotWorkflowId[];
+  queueIndex: number;
   status: UiRunStatus;
   mode: "dry-run" | "write";
   startedAt: string | null;
@@ -37,6 +41,24 @@ type UiState = {
   preflight: PreflightResult | null;
   rows: FillEmptyRowEvent[];
   logs: LogEntry[];
+};
+
+const VALID_WORKFLOWS: BotWorkflowId[] = [
+  "pasien-empty",
+  "tindakan-sep-kelas",
+  "tindakan-realcost-krs",
+  "tindakan-history-accession",
+];
+
+function isValidWorkflow(v: unknown): v is BotWorkflowId {
+  return typeof v === "string" && (VALID_WORKFLOWS as string[]).includes(v);
+}
+
+const WORKFLOW_LABELS: Record<BotWorkflowId, string> = {
+  "pasien-empty": "Master Pasien (Demografi Kosong)",
+  "tindakan-sep-kelas": "Kelas Pembiayaan Tindakan (SEP)",
+  "tindakan-realcost-krs": "Total KRS & Consumable",
+  "tindakan-history-accession": "Accession No (History + PACS)",
 };
 
 const MAX_ROWS = 500;
@@ -126,6 +148,8 @@ export async function startBotUiServer(opts?: {
 
   const state: UiState = {
     workflow: "pasien-empty",
+    queue: ["pasien-empty"],
+    queueIndex: 0,
     status: "idle",
     mode: "dry-run",
     startedAt: null,
@@ -223,6 +247,8 @@ export async function startBotUiServer(opts?: {
     broadcast({
       type: "status",
       workflow: state.workflow,
+      queue: state.queue,
+      queueIndex: state.queueIndex,
       status: state.status,
       mode: state.mode,
       startedAt: state.startedAt,
@@ -345,16 +371,47 @@ export async function startBotUiServer(opts?: {
       }
 
       const body = await readJsonBody(req);
-      const workflow: BotWorkflowId =
-        body.workflow === "tindakan-sep-kelas"
-          ? "tindakan-sep-kelas"
-          : "pasien-empty";
+      let workflows: BotWorkflowId[] = [];
+      if (Array.isArray(body.workflows)) {
+        const seen = new Set<BotWorkflowId>();
+        for (const item of body.workflows) {
+          if (isValidWorkflow(item) && !seen.has(item)) {
+            seen.add(item);
+            workflows.push(item);
+          }
+        }
+      } else if (isValidWorkflow(body.workflow)) {
+        workflows = [body.workflow];
+      } else {
+        workflows = ["pasien-empty"];
+      }
+
+      if (workflows.length === 0) {
+        sendJson(res, 400, {
+          ok: false,
+          error: "Pilih minimal satu alur sinkronisasi.",
+        });
+        return;
+      }
+
       const dryRun = body.dryRun !== false;
+      const onlyDischarged = body.onlyDischarged !== false;
+      const includeKrs = body.includeKrs !== false;
+      const includeConsumable = body.includeConsumable !== false;
+      if (workflows.includes("tindakan-realcost-krs") && !includeKrs && !includeConsumable) {
+        sendJson(res, 400, {
+          ok: false,
+          error: "Pilih minimal satu target: Total KRS (krs) atau Consumable (Farmasi CATHLAB).",
+        });
+        return;
+      }
       const limit = Number(body.limit ?? 0);
       const offset = Number(body.offset ?? 0);
       const concurrency = Number(body.concurrency ?? 6);
 
-      state.workflow = workflow;
+      state.workflow = workflows[0];
+      state.queue = workflows;
+      state.queueIndex = 0;
       state.status = "running";
       state.mode = dryRun ? "dry-run" : "write";
       state.startedAt = new Date().toISOString();
@@ -365,26 +422,94 @@ export async function startBotUiServer(opts?: {
       activeAbort = new AbortController();
       broadcastStatus();
 
-      const runner =
-        workflow === "tindakan-sep-kelas"
+      const getRunner = (wf: BotWorkflowId) =>
+        wf === "tindakan-sep-kelas"
           ? runFillKelasPembiayaan
-          : runFillEmpty;
+          : wf === "tindakan-realcost-krs"
+            ? runFillKrs
+            : wf === "tindakan-history-accession"
+              ? runFillAccession
+              : runFillEmpty;
 
-      void runner({
-        dryRun,
-        limit: Number.isFinite(limit) && limit >= 0 ? limit : 0,
-        offset: Number.isFinite(offset) && offset >= 0 ? offset : 0,
-        concurrency: Number.isFinite(concurrency) ? concurrency : 6,
-        source: "ui",
-        signal: activeAbort.signal,
-        onEvent: handleBotEvent,
-      })
+      const runQueue = async () => {
+        let wasAborted = false;
+        const isMulti = workflows.length > 1;
+        if (isMulti) {
+          pushLog(
+            "info",
+            `[Antrean] Menjalankan ${workflows.length} alur secara berurutan: ${workflows
+              .map((w) => WORKFLOW_LABELS[w])
+              .join(" → ")}`
+          );
+        }
+
+        for (let i = 0; i < workflows.length; i++) {
+          if (activeAbort?.signal.aborted) {
+            wasAborted = true;
+            break;
+          }
+          const wf = workflows[i];
+          state.workflow = wf;
+          state.queueIndex = i;
+          state.stats = null;
+          broadcastStatus();
+
+          if (isMulti) {
+            pushLog(
+              "info",
+              `[Antrean ${i + 1}/${workflows.length}] Memulai: ${WORKFLOW_LABELS[wf]} (${wf})`
+            );
+          }
+
+          let stepAborted = false;
+          const runner = getRunner(wf);
+          await runner({
+            dryRun,
+            onlyDischarged,
+            includeKrs,
+            includeConsumable,
+            limit: Number.isFinite(limit) && limit >= 0 ? limit : 0,
+            offset: Number.isFinite(offset) && offset >= 0 ? offset : 0,
+            concurrency: Number.isFinite(concurrency) ? concurrency : 6,
+            source: "ui",
+            signal: activeAbort?.signal,
+            onEvent: (ev) => {
+              if (ev.type === "finished") {
+                state.stats = ev.stats;
+                broadcast({ type: "stats", at: ev.at, stats: ev.stats });
+                if (ev.aborted) stepAborted = true;
+                return;
+              }
+              handleBotEvent(ev);
+            },
+          });
+
+          if (stepAborted || activeAbort?.signal.aborted) {
+            wasAborted = true;
+            break;
+          }
+        }
+
+        state.finishedAt = new Date().toISOString();
+        state.status = wasAborted ? "aborted" : "done";
+        if (isMulti) {
+          pushLog(
+            wasAborted ? "warn" : "info",
+            wasAborted
+              ? `[Antrean] Dihentikan pada alur ${state.queueIndex + 1}/${workflows.length}.`
+              : `[Antrean] Semua ${workflows.length} alur selesai dijalankan.`
+          );
+        }
+        broadcastStatus();
+      };
+
+      void runQueue()
         .catch((err) => {
           const msg = err instanceof Error ? err.message : String(err);
           state.status = "error";
           state.error = msg;
           state.finishedAt = new Date().toISOString();
-          pushLog("error", `[${workflow}] Error: ${msg}`);
+          pushLog("error", `[${state.workflow}] Error: ${msg}`);
           broadcastStatus();
         })
         .finally(() => {

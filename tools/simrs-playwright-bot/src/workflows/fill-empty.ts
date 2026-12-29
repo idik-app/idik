@@ -19,13 +19,38 @@ import {
 
 export type PasienMissingKey = "tgl_lahir" | "alamat" | "no_telp";
 
-export type BotWorkflowId = "pasien-empty" | "tindakan-sep-kelas";
+export type BotWorkflowId =
+  | "pasien-empty"
+  | "tindakan-sep-kelas"
+  | "tindakan-realcost-krs"
+  | "tindakan-history-accession";
 
 export type PembiayaanBreakdown = {
   bpjsPbi: number;
   npbi: number;
   umum: number;
   asuransi: number;
+};
+
+export type KrsBreakdown = {
+  totalRpSum: number;
+  belumKrs: number;
+  zeroOrEmpty: number;
+  countWithValue: number;
+  consumableRpSum?: number;
+  consumableCount?: number;
+  noCathlabRoom?: number;
+};
+
+export type AccessionBreakdown = {
+  withPacsLink: number;
+  withoutPacsLink: number;
+  noCathlabRoom: number;
+  noTindakanRow: number;
+  pacsIndexTotal?: number;
+  pacsPhotoFound?: number;
+  pacsPhotoMissing?: number;
+  pacsFallbackResolved?: number;
 };
 
 export type FillEmptyStats = {
@@ -44,6 +69,8 @@ export type FillEmptyStats = {
   noNewData: number;
   filledFields: { tanggalLahir: number; alamat: number; noHP: number };
   pembiayaanBreakdown?: PembiayaanBreakdown;
+  krsBreakdown?: KrsBreakdown;
+  accessionBreakdown?: AccessionBreakdown;
 };
 
 export type FillEmptyRowStatus =
@@ -78,6 +105,12 @@ export type FillEmptyOptions = {
   offset?: number;
   /** Jumlah lookup SIMRS paralel per gelombang (default 5). */
   concurrency?: number;
+  /** Khusus Real Cost KRS: hanya isi pasien yang sudah punya tanggal KRS di SIMRS (default true). */
+  onlyDischarged?: boolean;
+  /** Khusus Real Cost: isi kolom krs (Total KRS) yang kosong (default true). */
+  includeKrs?: boolean;
+  /** Khusus Real Cost: isi kolom consumable (Total Biaya Farmasi CATHLAB) yang kosong (default true). */
+  includeConsumable?: boolean;
   source?: "cli" | "ui";
   signal?: AbortSignal;
   onEvent?: (ev: FillEmptyEvent) => void;

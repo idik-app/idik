@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ExternalLink } from "lucide-react";
 import {
   formatFluoroSecondsToHms,
   fluoroSecondsFromApiValue,
@@ -44,7 +45,15 @@ function patchBodyKey(field: RadiologiFieldKey): string {
   return field;
 }
 
-/** Field numerik / fluoro: simpan setelah jeda mengetik pendek. */
+const PACS_SYNAPSE_BASE_URL = (
+  process.env.NEXT_PUBLIC_PACS_SYNAPSE_BASE_URL ||
+  "http://pacs-rssoewandhi.surabaya.go.id"
+).replace(/\/$/, "");
+
+function buildSynapsePacsUrl(accessionNo: string): string {
+  return `${PACS_SYNAPSE_BASE_URL}/Synapse/WebQuery/Index?path=/All%20Studies/&winpass=true&filter=accessionnumber=${encodeURIComponent(accessionNo)}`;
+}
+
 const DEBOUNCE_MS_DEFAULT = 550;
 /** Waktu (rentang teks ~13+ karakter): jeda lebih panjang agar tidak simpan di tengah mengetik. */
 const DEBOUNCE_MS_WAKTU = 3500;
@@ -394,23 +403,39 @@ export default function RadiologiAutosaveField({
   }
 
   if (kind === "text") {
+    const trimmedAccession = draft.trim();
+    const showPacsLink = field === "accession_no" && trimmedAccession.length > 0;
     return (
-      <input
-        type="text"
-        inputMode="text"
-        autoComplete="off"
-        className={inputClassNumeric}
-        placeholder="—"
-        value={draft}
-        aria-label={ariaLabel}
-        onFocus={handleFocus}
-        onChange={(e) => {
-          const v = e.target.value;
-          setDraft(v);
-          schedulePersist(v);
-        }}
-        onBlur={handleBlur}
-      />
+      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+        <input
+          type="text"
+          inputMode="text"
+          autoComplete="off"
+          className={cn(inputClassNumeric, "mt-0")}
+          placeholder="—"
+          value={draft}
+          aria-label={ariaLabel}
+          onFocus={handleFocus}
+          onChange={(e) => {
+            const v = e.target.value;
+            setDraft(v);
+            schedulePersist(v);
+          }}
+          onBlur={handleBlur}
+        />
+        {showPacsLink ? (
+          <a
+            href={buildSynapsePacsUrl(trimmedAccession)}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`Buka study ${trimmedAccession} di Synapse PACS (jaringan RS)`}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-cyan-600/45 bg-cyan-50 px-2.5 py-1.5 text-xs font-semibold text-cyan-900 transition-colors hover:bg-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40 dark:border-cyan-500/50 dark:bg-cyan-950/80 dark:text-white dark:hover:bg-cyan-900/80"
+          >
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Buka PACS</span>
+          </a>
+        ) : null}
+      </div>
     );
   }
 
